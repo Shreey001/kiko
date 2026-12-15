@@ -1,0 +1,109 @@
+import AppKit
+import CoreImage
+
+/// How Kiko looks right now: normal, glowing and bright while charging, faded when the battery is low.
+enum Look { case normal, charged, low }
+
+/// One transparent PNG plus its pixels, for click-through hit testing.
+final class Sprite {
+    let image: NSImage
+    private let rep: NSBitmapImageRep
+
+    /// Size in "Kiko units": 1.0 = Kiko's sitting height.
+    let units: CGSize
+    /// Where the bamboo stalk sits across the frame (climb and slide frames), 0...1 from the left.
+    let stalk: CGFloat?
+    /// For poses that rest on a line drawn in the picture (lying on a ledge): its height from the bottom, 0...1.
+    let base: CGFloat
+    /// Where the paws are (for holding a prop), as fractions of the frame from the bottom-left.
+    let hold: CGPoint?
+    /// Tug-of-war frames: where the stick leaves the picture on the left, 0...1 from the bottom.
+    let stickY: CGFloat?
+
+    init?(url: URL, info: [String: Double]?) {
+        guard let data = try? Data(contentsOf: url),
+              let rep = NSBitmapImageRep(data: data) else { return nil }
+        self.rep = rep
+        let img = NSImage(size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh))
+        img.addRepresentation(rep)
+        image = img
+        units = CGSize(width: info?["w"] ?? 1, height: info?["h"] ?? 1)
+        stalk = info?["stalk"].map { CGFloat($0) }
+        base = CGFloat(info?["base"] ?? 0)
+        if let hx = info?["hx"], let hy = info?["hy"] { hold = CGPoint(x: hx, y: hy) } else { hold = nil }
+        stickY = info?["stickY"].map { CGFloat($0) }
+    }
+
+    private var variants: [Look: NSImage] = [:]
+    private static let ci = CIContext()
+
+    /// The picture tinted for a look: brighter and richer when charged, faded and dimmer when low.
+    func image(for look: Look) -> NSImage {
+        if look == .normal { return image }
+        if let v = variants[look] { return v }
+        guard let cg = rep.cgImage, let f = CIFilter(name: "CIColorControls") else { return image }
+        let input = CIImage(cgImage: cg)
+        f.setValue(input, forKey: kCIInputImageKey)
+        f.setValue(look == .low ? 0.3 : 1.3, forKey: kCIInputSaturationKey)
+        f.setValue(look == .low ? -0.07 : 0.035, forKey: kCIInputBrightnessKey)
+        f.setValue(look == .low ? 0.88 : 1.06, forKey: kCIInputContrastKey)
+        guard let out = f.outputImage, let res = Sprite.ci.createCGImage(out, from: input.extent) else { return image }
+        let v = NSImage(cgImage: res, size: image.size)
+        variants[look] = v
+        return v
+    }
+
+    /// Alpha at a point given as fractions of the image. `v` is measured from the top.
+    func alpha(u: CGFloat, v: CGFloat) -> CGFloat {
+        let x = Int(u * CGFloat(rep.pixelsWide))
+        let y = Int(v * CGFloat(rep.pixelsHigh))
+        guard x >= 0, y >= 0, x < rep.pixelsWide, y < rep.pixelsHigh else { return 0 }
+        return rep.colorAt(x: x, y: y)?.alphaComponent ?? 0
+    }
+}
+
+enum Sprites {
+    private static var cache: [String: Sprite] = [:]
+
+    private static func url(_ name: String, _ ext: String) -> URL? {
+        // Inside Kiko.app the sprites are copied to Contents/Resources/Sprites.
+        if let u = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Sprites") { return u }
+        // When run with `swift run`, they live in the package's resource bundle.
+        return Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Sprites")
+    }
+
+    private static let raw: [String: Any] = {
+        guard let u = url("sprites", "json"), let d = try? Data(contentsOf: u),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
+        return obj
+    }()
+
+    /// A plain number stored in the manifest, like "_stalk_w".
+    static func number(_ key: String, default def: Double) -> Double { (raw[key] as? NSNumber)?.doubleValue ?? def }
+
+    private static let manifest: [String: [String: Double]] = {
+        let obj = raw
+        var out: [String: [String: Double]] = [:]
+        for (k, v) in obj {
+            if let dict = v as? [String: Any] {
+                var m: [String: Double] = [:]
+                for (kk, vv) in dict { if let n = vv as? NSNumber { m[kk] = n.doubleValue } }
+                out[k] = m
+            }
+        }
+        return out
+    }()
+
+    static func has(_ name: String) -> Bool { cache[name] != nil || url(name, "png") != nil }
+
+    static func get(_ name: String) -> Sprite {
+        if let s = cache[name] { return s }
+        guard let u = url(name, "png"), let s = Sprite(url: u, info: manifest[name]) else { fatalError("Kiko: missing sprite \(name).png") }
+        cache[name] = s
+        return s
+    }
+
+    static let walk = (1...6).map { "walk_\($0)" }
+    static let run = (1...4).map { "run_\($0)" }
+    static let climb = (1...4).map { "climb_\($0)" }
+}

@@ -1,0 +1,1669 @@
+import AppKit
+
+/// A small black island at the top of the screen, for fullscreen apps.
+/// A miniature Kiko sits inside it, looks around, waves, nibbles snacks,
+/// hides, naps and dances to music. Alert cards unfold from the island when
+/// something happens.
+final class NotchBar {
+    private struct Note {
+        let text: String
+        let seconds: Double
+        let urgent: Bool
+    }
+
+    private static let panelSize = NSSize(width: 440, height: 160)
+
+    private let panel: NSPanel
+    private let notchView: NotchView
+    private let frames = FrameDriver()
+    private var outsideClickMonitors: [Any] = []
+    private var current: Note?
+    private var until: CFTimeInterval = 0
+    private var queue: [Note] = []
+
+    private var music = false
+    private var meeting = false
+    private var callBehavior: CallBehavior = .quiet
+
+    // Focus timer (25 min), shown as a ring in the island while active.
+    private let focusTotal: Double = 25 * 60
+    private var focusPausedRemaining: Double = 25 * 60
+    private var focusEndsAt: CFTimeInterval?
+    private var focusRunning = false
+
+    var isFocusRunning: Bool { focusRunning }
+    var focusRemaining: Double {
+        if focusRunning, let end = focusEndsAt { return max(0, end - CACurrentMediaTime()) }
+        return focusPausedRemaining
+    }
+    var focusTotalSeconds: Double { focusTotal }
+
+    /// Called when mini Kiko starts nibbling, so the real stats can count it.
+    var onSnack: (() -> Void)?
+
+    /// Live stats for the clicked notch card (bigger Kiko + feed buttons).
+    var statsProvider: (() -> Stats)?
+    /// Called when Apple/Bamboo is tapped in the clicked notch card.
+    var onFeed: ((Food.Kind) -> Void)?
+
+    private(set) var isVisible = false
+
+    init() {
+        notchView = NotchView(frame: NSRect(origin: .zero, size: NotchBar.panelSize))
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: NotchBar.panelSize),
+                        styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
+        panel.animationBehavior = .none
+        panel.contentView = notchView
+        notchView.onSnack = { [weak self] in self?.onSnack?() }
+        notchView.statsProvider = { [weak self] in self?.statsProvider?() ?? Stats() }
+        notchView.onFeed = { [weak self] kind in self?.onFeed?(kind) }
+        notchView.focusProvider = { [weak self] in
+            guard let self else { return (25 * 60, 25 * 60, false) }
+            return (self.focusRemaining, self.focusTotal, self.focusRunning)
+        }
+        notchView.onToggleFocus = { [weak self] in self?.toggleFocus() }
+        notchView.onMusicControl = { [weak self] action in self?.musicControl(action) }
+    }
+
+    /// Keeps mini Kiko in step with the real music, mic and camera.
+    func setAmbient(music: Bool, meeting: Bool, behavior: CallBehavior) {
+        self.music = music
+        self.meeting = meeting
+        callBehavior = behavior
+        // Only drive the view while it is up; when it appears, `show` applies
+        // the latest ambient state, so no stale bubbles flash onscreen.
+        guard isVisible else { return }
+        notchView.setAmbient(music: music, meeting: meeting, behavior: behavior)
+    }
+
+    /// Places the island at the top centre of this screen. It stays put for
+    /// the whole fullscreen session; only the card unfolds when something happens.
+    func show(on screen: NSScreen) {
+        let f = screen.frame
+        let origin = NSPoint(x: (f.midX - NotchBar.panelSize.width / 2).rounded(),
+                             y: f.maxY - NotchBar.panelSize.height)
+        panel.setFrame(NSRect(origin: origin, size: NotchBar.panelSize), display: false)
+        guard !isVisible else { return }
+        isVisible = true
+        notchView.setAmbient(music: music, meeting: meeting, behavior: callBehavior)
+        panel.orderFrontRegardless()
+        startFrameDriver()
+    }
+
+    func hide() {
+        guard isVisible else { return }
+        isVisible = false
+        frames.stop()
+        removeOutsideClickMonitors()
+        panel.ignoresMouseEvents = true
+        current = nil
+        queue.removeAll()
+        notchView.reset()
+        panel.orderOut(nil)
+    }
+
+    /// Shows a message in the island, then folds back to the miniature Kiko.
+    func post(_ text: String, seconds: Double, urgent: Bool = false) {
+        guard isVisible else { return }
+        let note = Note(text: text, seconds: seconds, urgent: urgent)
+        if current != nil {
+            queue.append(note)
+        } else {
+            present(note)
+        }
+    }
+
+    /// Test lab: make the miniature hide right away.
+    func playHideAndSeek() {
+        notchView.playHideAndSeek()
+    }
+
+    /// Test lab: make the miniature nibble right away.
+    func playSnack() {
+        notchView.playSnack()
+    }
+
+    /// Test lab: make the miniature hop right away.
+    func playHop() {
+        notchView.playHop()
+    }
+
+    /// Test lab: wake the miniature from her nap (yawn, then stretch).
+    func playWakeUp() {
+        notchView.playWakeUp()
+    }
+
+    /// One real keystroke (forwarded from Pet's typing monitor).
+    func noteTyping() { notchView.noteTyping() }
+
+    /// Start/pause the 25-minute focus timer (ring in the island).
+    func toggleFocus() {
+        if focusRunning {
+            focusPausedRemaining = focusRemaining
+            focusEndsAt = nil
+            focusRunning = false
+        } else {
+            if focusPausedRemaining <= 0 { focusPausedRemaining = focusTotal }
+            focusEndsAt = CACurrentMediaTime() + focusPausedRemaining
+            focusRunning = true
+        }
+    }
+
+    /// Send a transport command to Spotify or Apple Music, whichever is running.
+    func musicControl(_ action: String) {
+        let targets: [(bundle: String, name: String)] = [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")]
+        guard let target = targets.first(where: { item in
+            NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == item.bundle }
+        }) else { return }
+        let cmd = action == "next" ? "next track" : action == "prev" ? "previous track" : "playpause"
+        let script = "tell application \"\(target.name)\" to \(cmd)"
+        DispatchQueue.global().async {
+            NSAppleScript(source: script)?.executeAndReturnError(nil)
+        }
+    }
+
+    private func present(_ note: Note) {
+        current = note
+        until = CACurrentMediaTime() + note.seconds
+        notchView.show(text: note.text, urgent: note.urgent)
+    }
+
+    private func startFrameDriver() {
+        // Drive the island from the display link (like the main pet) instead of
+        // a 24 fps timer, so wandering, notes and fades move at refresh rate.
+        notchView.step(now: CACurrentMediaTime())
+        frames.start(for: notchView) { [weak self] now in self?.tick(now: now) }
+    }
+
+    /// The panel is click-through everywhere except exactly over the island,
+    /// so clicks land on Kiko when she's there and on the app below otherwise.
+    private func syncMousePassThrough() {
+        let shouldIgnore = !notchView.isMouseOverClickableArea()
+        if panel.ignoresMouseEvents != shouldIgnore {
+            panel.ignoresMouseEvents = shouldIgnore
+            notchView.window?.invalidateCursorRects(for: notchView)
+        }
+    }
+
+    /// While the clicked card is open, watch for clicks anywhere else on
+    /// screen and fold the card away. The panel itself stays click-through
+    /// outside the island, so these monitors are how it hears about them.
+    private func syncOutsideClickMonitor() {
+        let shouldWatch = isVisible && notchView.panelOpen
+        if shouldWatch && outsideClickMonitors.isEmpty {
+            let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+            if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
+                self?.handleOutsideClick()
+            }) { outsideClickMonitors.append(g) }
+            if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+                self?.handleOutsideClick()
+                return event
+            }) { outsideClickMonitors.append(l) }
+        } else if !shouldWatch && !outsideClickMonitors.isEmpty {
+            removeOutsideClickMonitors()
+        }
+    }
+
+    private func removeOutsideClickMonitors() {
+        for monitor in outsideClickMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        outsideClickMonitors.removeAll()
+    }
+
+    private func handleOutsideClick() {
+        guard notchView.panelOpen else { return }
+        let point = NSEvent.mouseLocation
+        if notchView.islandScreenRect().insetBy(dx: -4, dy: -4).contains(point) { return }
+        notchView.closePanel()
+    }
+
+    private func tick(now: CFTimeInterval) {
+        notchView.step(now: now)
+        syncMousePassThrough()
+        syncOutsideClickMonitor()
+        if focusRunning, let end = focusEndsAt, now >= end {
+            focusRunning = false
+            focusEndsAt = nil
+            focusPausedRemaining = focusTotal
+            post("focus done! time for a stretch 🐾", seconds: 10)
+        }
+        guard current != nil else { return }
+        guard now >= until else { return }
+        if queue.isEmpty {
+            current = nil
+            notchView.dismiss()
+        } else {
+            present(queue.removeFirst())
+        }
+    }
+}
+
+/// The notch itself: a flat black shape hanging from the top edge, a tiny Kiko
+/// living entirely inside it, and a warm card with her face when there is
+/// something to say.
+private final class NotchView: NSView {
+    private enum Activity {
+        case idle, look, wave, eat, walk, run, peek, hide, nap, stretch, yawn, groom, hop, startled
+    }
+
+    /// Where mini Kiko sits inside the dark island.
+    private struct Mini {
+        let sprite: Sprite
+        let rect: NSRect
+    }
+
+    private var message: String?
+    private var urgent = false
+    private var target: CGFloat = 0
+    private var expanded: CGFloat = 0
+    private var time: CFTimeInterval = 0
+    private var paceNow: Double = 1
+    private var lastStep: CFTimeInterval = 0
+
+    private let sit = Sprites.get("desk_sit")
+    private let sitBlink = Sprites.get("desk_sit_blink")
+    private let idleInhale = Sprites.get("idle_inhale")
+    private let idleExhale = Sprites.get("idle_exhale")
+    private let idleBlink = Sprites.get("idle_blink")
+    private let idleLookLeft = Sprites.get("idle_look_left")
+    private let idleLookRight = Sprites.get("idle_look_right")
+    private let idleTilt = Sprites.get("idle_tilt")
+    private let idleTail = Sprites.get("idle_tail")
+    private let idle20Frames = (1...20).map { Sprites.get(String(format: "idle20_%02d", $0)) }
+    /// Anchor-based idle loop for the mini: micro-fidgets, breathing/drowsy,
+    /// then a rare behavioral reaction, endlessly returning to the anchor.
+    private static let idle20Loop: [(Int, Double)] = [
+        (1, 0.3), (2, 0.15), (1, 0.3), (4, 0.4), (1, 0.3),
+        (8, 0.18), (1, 0.15), (9, 0.18), (1, 0.3),
+        (5, 0.4), (16, 1.2), (1, 0.3),
+        (11, 0.25), (12, 0.3), (1, 0.3),
+        (11, 0.2), (18, 1.2), (20, 0.5), (1, 0.3),
+        (5, 0.3), (6, 1.5), (7, 0.35), (1, 0.3),
+        (10, 0.3), (14, 2.5), (20, 0.8), (1, 0.6)
+    ]
+    private let sitSway = Sprites.get("desk_sit_sway")
+    private let waveSprite = Sprites.get("desk_wave")
+    private let waveSprite2 = Sprites.get("desk_wave_2")
+    private let waveFrames = (1...6).map { Sprites.get("wave_\($0)") }
+    private let danceFrames = (0...3).map { Sprites.get("dance_\($0)") }
+    private let typingFrames = (0...3).map { Sprites.get("typing_\($0)") }
+    private let yawnFrames = (1...4).map { Sprites.get("yawn_\($0)") }
+    private let stretchFrames = (1...4).map { Sprites.get("stretch_\($0)") }
+    private let eatSprite = Sprites.get("life_eat")
+    private let eatSprite2 = Sprites.get("life_eat_2")
+    private let eatEmpty = Sprites.get("life_eat_empty")
+    private let curl = Sprites.get("life_curl")
+    private let lookSprite = Sprites.get("play_look")
+    private let ears = Sprites.get("peek_1")
+    private let face = Sprites.get("peek_2")
+    private let walkFrames = (1...6).map { Sprites.get("walk_\($0)") }
+    private let runFrames = (1...4).map { Sprites.get("run_\($0)") }
+    private let stretch = Sprites.get("desk_stretch")
+    private let yawn = Sprites.get("habit_yawn")
+    private let groom = Sprites.get("life_groom")
+    private let hopFrames = (1...5).map { Sprites.get("hop_\($0)") }
+    private let startled = Sprites.get("life_startled")
+    private let peekNewFrames = (0...3).map { Sprites.get("peek_new_\($0)") }
+    private let apple1 = Sprites.get("apple_1")
+    private let apple2 = Sprites.get("apple_2")
+
+    private var activity: Activity = .idle
+    private var activityUntil: CFTimeInterval = 0
+    private var nextActivityAt: CFTimeInterval = 0
+    private var nextMouseReact: CFTimeInterval = 0
+    private var cursorWasNear = false
+
+    private var music = false
+    private var meeting = false
+    private var behavior: CallBehavior = .quiet
+    private var tucked: CGFloat = 0
+    private var tuckTarget: CGFloat = 0
+    private var lean: CGFloat = 0
+    private var wander: CGFloat = 0
+    private var wanderTarget: CGFloat = 0
+    private var wanderVelocity: CGFloat = 0
+    private var stridePhase: Double = 0
+    private var facing: CGFloat = 1
+    private var facingBlend: CGFloat = 1
+    private var wake: CGFloat = 0
+    private var heartsUntil: CFTimeInterval = 0
+    private var hopStartedAt: CFTimeInterval = 0
+    private var peekStartedAt: CFTimeInterval = 0
+    // Typing reactions from real keystrokes (counted in Pet, forwarded here).
+    private var typingUntil: CFTimeInterval = -1
+    private var typingEnteredAt: CFTimeInterval = 0
+    private var typingStep = 0
+    private var typingKeyTimes: [CFTimeInterval] = []
+    // Pose cross-fade: the previous drawn mini fades under the incoming one.
+    private var lastMini: Mini?
+    private var fadingMini: Mini?
+    private var miniChangedAt: CFTimeInterval = -10
+
+    private var bubble: String?
+    private var bubbleUntil: CFTimeInterval = 0
+    private var bubbleBorn: CFTimeInterval = 0
+
+    // Clicked-notch card: bigger Kiko, live stats and Apple/Bamboo buttons.
+    private(set) var panelOpen = false
+    private var mouseIsDown = false
+    private var feedingKind: Food.Kind?
+    private var feedingStartedAt: CFTimeInterval = 0
+    private var feedingUntil: CFTimeInterval = 0
+    private var panelNoteUntil: CFTimeInterval = 0
+    private var lastCursorRect: NSRect = .zero
+
+    var onSnack: (() -> Void)?
+    var statsProvider: (() -> Stats)?
+    var onFeed: ((Food.Kind) -> Void)?
+    var focusProvider: (() -> (remaining: Double, total: Double, running: Bool))?
+    var onToggleFocus: (() -> Void)?
+    var onMusicControl: ((String) -> Void)?
+
+    override var isOpaque: Bool { false }
+
+    func setAmbient(music: Bool, meeting: Bool, behavior: CallBehavior) {
+        let meetingStarted = meeting && !self.meeting
+        let musicStarted = music && !self.music
+        let quietStarted = (self.meeting || self.music) && !meeting && !music
+        self.music = music
+        self.meeting = meeting
+        self.behavior = behavior
+
+        if meeting {
+            cancelActivity()
+            tuckTarget = behavior == .hide ? 1 : 0
+            if behavior == .hide { bubble = nil }
+            if meetingStarted, behavior != .hide { say("🤫", for: 2.4) }
+        } else if music {
+            cancelActivity()
+            tuckTarget = 0
+            if musicStarted {
+                say(["music! 🎶", "i love this 🎵", "bop bop 🎶"].randomElement()!, for: 2.4)
+            }
+        } else {
+            tuckTarget = 0
+            if quietStarted {
+                nextActivityAt = time + .random(in: 5...10)
+            }
+        }
+    }
+
+    func show(text: String, urgent: Bool) {
+        // Alerts unfold over the clicked card; the card folds away first.
+        panelOpen = false
+        message = text
+        self.urgent = urgent
+        target = 1
+        activity = .idle
+        activityUntil = 0
+        bubble = nil
+        if !meeting { tuckTarget = 0 }
+        nextActivityAt = time + 10
+        needsDisplay = true
+    }
+
+    func dismiss() {
+        message = nil
+        panelOpen = false
+        target = 0
+        nextActivityAt = time + .random(in: 5...10)
+        needsDisplay = true
+    }
+
+    func reset() {
+        message = nil
+        urgent = false
+        target = 0
+        expanded = 0
+        time = 0
+        lastStep = 0
+        activity = .idle
+        activityUntil = 0
+        nextActivityAt = 0
+        nextMouseReact = 0
+        cursorWasNear = false
+        music = false
+        meeting = false
+        behavior = .quiet
+        tucked = 0
+        tuckTarget = 0
+        lean = 0
+        wander = 0
+        wanderTarget = 0
+        wanderVelocity = 0
+        stridePhase = 0
+        facing = 1
+        facingBlend = 1
+        wake = 0
+        heartsUntil = 0
+        hopStartedAt = 0
+        peekStartedAt = 0
+        typingUntil = -1
+        typingEnteredAt = 0
+        typingStep = 0
+        typingKeyTimes = []
+        lastMini = nil
+        fadingMini = nil
+        miniChangedAt = -10
+        bubble = nil
+        bubbleUntil = 0
+        bubbleBorn = 0
+        panelOpen = false
+        mouseIsDown = false
+        feedingKind = nil
+        feedingStartedAt = 0
+        feedingUntil = 0
+        panelNoteUntil = 0
+        lastCursorRect = .zero
+        needsDisplay = true
+    }
+
+    // MARK: clicking the island
+
+    /// True while the cursor is over the island (or a press that started
+    /// there is still down), so NotchBar can stop the panel ignoring clicks.
+    func isMouseOverClickableArea() -> Bool {
+        if mouseIsDown { return true }
+        guard let m = mouseInView() else { return false }
+        return islandRect().insetBy(dx: -2, dy: -2).contains(m)
+    }
+
+    /// The island's rect in screen coordinates, for outside-click detection.
+    func islandScreenRect() -> NSRect {
+        let windowRect = convert(islandRect(), to: nil)
+        return window?.convertToScreen(windowRect) ?? windowRect
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        discardCursorRects()
+        addCursorRect(islandRect(), cursor: .pointingHand)
+        if panelOpen {
+            let island = islandRect()
+            addCursorRect(appleButtonRect(in: island), cursor: .pointingHand)
+            addCursorRect(bambooButtonRect(in: island), cursor: .pointingHand)
+        } else {
+            let island = islandRect()
+            if music && !meeting {
+                for r in transportRects(in: island) { addCursorRect(r, cursor: .pointingHand) }
+            }
+            if focusActive { addCursorRect(focusRect(in: island), cursor: .pointingHand) }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        mouseIsDown = true
+        let p = convert(event.locationInWindow, from: nil)
+        let island = islandRect()
+        guard island.insetBy(dx: -2, dy: -2).contains(p) else { return }
+        if panelOpen {
+            if expanded > 0.5, appleButtonRect(in: island).contains(p) {
+                feedFromPanel(.apple)
+            } else if expanded > 0.5, bambooButtonRect(in: island).contains(p) {
+                feedFromPanel(.bamboo)
+            } else {
+                closePanel()
+            }
+            return
+        }
+        // While an alert card is up, a click just lands on the island instead
+        // of falling through to the app underneath. Music transport and the
+        // focus ring intercept their clicks; anywhere else opens the card.
+        if message == nil {
+            if music && !meeting {
+                let rects = transportRects(in: island)
+                if rects[0].contains(p) { onMusicControl?("prev"); return }
+                if rects[1].contains(p) { onMusicControl?("playpause"); return }
+                if rects[2].contains(p) { onMusicControl?("next"); return }
+            }
+            if focusActive && focusRect(in: island).contains(p) {
+                onToggleFocus?()
+                return
+            }
+            openPanel()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        mouseIsDown = false
+    }
+
+    private func openPanel() {
+        // Respect a hidden-during-call setting: no big Kiko during calls.
+        guard message == nil, !(meeting && behavior == .hide) else { return }
+        panelOpen = true
+        target = 1
+        activity = .idle
+        activityUntil = 0
+        bubble = nil
+        tuckTarget = 0
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    func closePanel() {
+        panelOpen = false
+        if message == nil { target = 0 }
+        nextActivityAt = time + .random(in: 5...10)
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    private func feedFromPanel(_ kind: Food.Kind) {
+        onFeed?(kind)
+        feedingKind = kind
+        feedingStartedAt = time
+        feedingUntil = time + (kind == .apple ? 3.2 : 3.8)
+        panelNoteUntil = feedingUntil + 1.6
+        needsDisplay = true
+    }
+
+    private func panelContentX(in island: NSRect) -> CGFloat { island.minX + 166 }
+
+    private func panelContentWidth(in island: NSRect) -> CGFloat {
+        max(80, island.maxX - 18 - panelContentX(in: island))
+    }
+
+    private func appleButtonRect(in island: NSRect) -> NSRect {
+        let w = (panelContentWidth(in: island) - 12) / 2
+        return NSRect(x: panelContentX(in: island), y: island.minY + 12, width: w, height: 28)
+    }
+
+    private func bambooButtonRect(in island: NSRect) -> NSRect {
+        let a = appleButtonRect(in: island)
+        return NSRect(x: a.maxX + 12, y: a.minY, width: a.width, height: a.height)
+    }
+
+    /// Prev / play-pause / next buttons at the island's right edge (music).
+    private func transportRects(in island: NSRect) -> [NSRect] {
+        let x0 = island.maxX - 92
+        return (0..<3).map { NSRect(x: x0 + CGFloat($0) * 30, y: island.midY - 13, width: 26, height: 26) }
+    }
+
+    /// Focus ring + countdown at the island's left edge (while a session is active).
+    private func focusRect(in island: NSRect) -> NSRect {
+        NSRect(x: island.minX + 2, y: island.midY - 14, width: 82, height: 28)
+    }
+
+    private var focusActive: Bool {
+        guard let f = focusProvider?() else { return false }
+        return f.running || f.remaining < f.total - 0.5
+    }
+
+    func playHideAndSeek() {
+        guard !meeting, !music else { return }
+        activity = .hide
+        activityUntil = time + 6
+        tuckTarget = 1
+        say("🙈", for: 1.2)
+    }
+
+    func playSnack() {
+        guard !meeting, !music, message == nil else { return }
+        startSnack()
+    }
+
+    func playHop() {
+        guard !meeting, !music, message == nil else { return }
+        startHop()
+    }
+
+    /// One real keystroke: mini Kiko types along for a few seconds.
+    func noteTyping() {
+        if time >= typingUntil { typingEnteredAt = time }
+        typingUntil = time + 2.5
+        typingStep += 1
+        typingKeyTimes.append(time)
+        typingKeyTimes.removeAll { $0 < time - 1.2 }
+        if typingKeyTimes.count > 24 { typingKeyTimes.removeFirst(typingKeyTimes.count - 24) }
+    }
+
+    func playWakeUp() {
+        guard !meeting, !music, message == nil else { return }
+        activity = .yawn
+        activityUntil = time + 3.0
+        tuckTarget = 0
+        say("z z Z", for: 2.2)
+    }
+
+    func step(now: CFTimeInterval) {
+        if lastStep == 0 { lastStep = now }
+        let dt = min(0.05, max(0, now - lastStep))
+        lastStep = now
+        time += dt
+        paceNow = KikoPace.multiplier
+        if nextActivityAt == 0 { nextActivityAt = time + .random(in: 4...8) }
+
+        let rate: CGFloat = target > expanded ? 7 : 5
+        expanded += (target - expanded) * min(1, CGFloat(dt) * rate)
+        if abs(target - expanded) < 0.003 { expanded = target }
+        if bubble != nil, time >= bubbleUntil { bubble = nil }
+
+        let tuckRate: CGFloat = tuckTarget > tucked ? 8 : 5
+        tucked += (tuckTarget - tucked) * min(1, CGFloat(dt) * tuckRate)
+        if abs(tuckTarget - tucked) < 0.002 { tucked = tuckTarget }
+
+        updateMini(dt)
+
+        // Turn smoothly through edge-on instead of mirror-flipping instantly.
+        let desiredFacing: CGFloat = (activity == .walk || activity == .run) ? facing : 1
+        facingBlend += (desiredFacing - facingBlend) * min(1, CGFloat(dt) * 9)
+        if abs(desiredFacing - facingBlend) < 0.01 { facingBlend = desiredFacing }
+
+        let cursorRect = islandRect()
+        if cursorRect != lastCursorRect {
+            lastCursorRect = cursorRect
+            window?.invalidateCursorRects(for: self)
+        }
+
+        needsDisplay = true
+    }
+
+    // MARK: mini behaviour
+
+    private func updateMini(_ dt: CFTimeInterval) {
+        let island = islandRect()
+        let mouse = mouseInView()
+        let near = mouse.map { distance($0, to: CGPoint(x: island.midX, y: island.minY + 16)) < 120 } ?? false
+        let messageOpen = expanded > 0.02
+
+        let leanTarget: CGFloat = (!messageOpen && near && !meeting && !music)
+            ? min(1, max(-1, ((mouse?.x ?? island.midX) - island.midX) / 150))
+            : 0
+        lean += (leanTarget - lean) * min(1, CGFloat(dt) * 5)
+
+        // The island perks up a little when your cursor comes close.
+        let wakeTarget: CGFloat = (near && !messageOpen && !meeting && !music) ? 1 : 0
+        wake += (wakeTarget - wake) * min(1, CGFloat(dt) * 4)
+
+        guard !messageOpen else {
+            cursorWasNear = near
+            return
+        }
+
+        updateWander(dt)
+
+        if meeting {
+            tuckTarget = behavior == .hide ? 1 : 0
+        } else if music {
+            cancelActivity()
+            tuckTarget = 0
+            wander += (0 - wander) * min(1, CGFloat(dt) * 3)   // drift to center, clear of transport buttons
+        } else {
+            if activity != .idle, time >= activityUntil { finishActivity() }
+            // While she is hiding, coming close always counts as finding her,
+            // even if the usual mouse-reaction cooldown hasn't passed yet.
+            let canReact = activity == .hide || activity == .nap || time >= nextMouseReact
+            if near, !cursorWasNear, canReact { reactToMouse() }
+            if activity == .idle, time >= nextActivityAt { startRandomActivity(near: near) }
+        }
+
+        cursorWasNear = near
+    }
+
+    /// Pads back and forth across the inside of the island while walking or
+    /// running, steering with limited acceleration so starts, stops and turns
+    /// ease in and out. The stride cycle advances by distance travelled, so
+    /// her legs slow down as she does.
+    private func updateWander(_ dt: CFTimeInterval) {
+        guard activity == .walk || activity == .run else {
+            wanderVelocity = 0
+            return
+        }
+        let isRun = activity == .run
+        let maxSpeed: CGFloat = isRun ? 62 : 20
+        // Long strides: at 20pt/s walking cycles ~4 poses/s and running
+        // ~7/s, instead of the frantic 9/16 per second this had before.
+        let stride: Double = isRun ? 9.0 : 4.6
+        let delta = wanderTarget - wander
+        // Desired speed shrinks near the target, so she glides to a stop there.
+        let desired = min(maxSpeed, max(-maxSpeed, delta * (isRun ? 3.0 : 2.2)))
+        let accel: CGFloat = isRun ? 300 : 110
+        let dv = desired - wanderVelocity
+        let limit = accel * CGFloat(dt)
+        wanderVelocity += min(limit, max(-limit, dv))
+
+        let step = wanderVelocity * CGFloat(dt)
+        if abs(step) >= abs(delta) {
+            wander = wanderTarget
+            wanderVelocity = 0
+            stridePhase += Double(abs(delta) / CGFloat(stride))
+            wanderTarget = nextWanderTarget()
+            facing = wanderTarget >= wander ? 1 : -1
+            return
+        }
+        wander += step
+        stridePhase += Double(abs(step) / CGFloat(stride))
+        if abs(wanderVelocity) > 1.5 { facing = wanderVelocity > 0 ? 1 : -1 }
+    }
+
+    private func nextWanderTarget() -> CGFloat {
+        let limit: CGFloat = 62
+        var target = CGFloat.random(in: -limit...limit)
+        if abs(target - wander) < 25 {
+            let away: CGFloat = wander >= 0 ? -1 : 1
+            target = away * CGFloat.random(in: 25...limit)
+        }
+        return target
+    }
+
+    private func startRandomActivity(near: Bool) {
+        guard !meeting, !music, message == nil else { return }
+
+        if near {
+            activity = Bool.random() ? .wave : .look
+            activityUntil = time + .random(in: 1.6...2.6)
+            tuckTarget = 0
+            if activity == .wave { say(["hi!", "boop!", "hehe", "so close!"].randomElement()!, for: 1.5) }
+            return
+        }
+
+        let roll = Int.random(in: 0..<100)
+        if roll < 12 {
+            activity = .look
+            activityUntil = time + .random(in: 2.0...3.4)
+            tuckTarget = 0
+        } else if roll < 23 {
+            activity = .wave
+            activityUntil = time + .random(in: 1.4...2.0)
+            tuckTarget = 0
+            say(["hi!", "hehe", "hello!", "boop"].randomElement()!, for: 1.5)
+        } else if roll < 33 {
+            startSnack()
+        } else if roll < 46 {
+            startWalk()
+        } else if roll < 55 {
+            startRun()
+        } else if roll < 62 {
+            startPeek()
+        } else if roll < 70 {
+            startHop()
+        } else if roll < 77 {
+            startGroom()
+        } else if roll < 84 {
+            startStretch()
+        } else if roll < 92 {
+            activity = .hide
+            activityUntil = time + .random(in: 5.0...9.0)
+            tuckTarget = 1
+            say("🙈", for: 1.2)
+        } else {
+            startNap()
+        }
+    }
+
+    private func startWalk() {
+        activity = .walk
+        activityUntil = time + .random(in: 2.4...4.6)
+        tuckTarget = 0
+        stridePhase = 0
+        wanderVelocity = 0
+        wanderTarget = nextWanderTarget()
+        facing = wanderTarget >= wander ? 1 : -1
+    }
+
+    private func startRun() {
+        activity = .run
+        activityUntil = time + .random(in: 2.2...3.6)
+        tuckTarget = 0
+        stridePhase = 0
+        wanderVelocity = 0
+        // Dash to the far side of the notch so she crosses it.
+        let side: CGFloat = wander >= 0 ? -1 : 1
+        wanderTarget = side * CGFloat.random(in: 45...62)
+        facing = wanderTarget >= wander ? 1 : -1
+    }
+
+    private func startPeek() {
+        activity = .peek
+        activityUntil = time + .random(in: 3.2...4.5)
+        tuckTarget = 0
+        peekStartedAt = time
+        // Pop up from a random spot along the floor.
+        wander = CGFloat.random(in: -40...40)
+        say("👀", for: 1.4)
+    }
+
+    private func startHop() {
+        activity = .hop
+        activityUntil = time + .random(in: 1.8...3.0)
+        tuckTarget = 0
+        hopStartedAt = time
+        say("boing!", for: 1.6)
+    }
+
+    private func startGroom() {
+        activity = .groom
+        activityUntil = time + .random(in: 2.8...4.4)
+        tuckTarget = 0
+        say("✨", for: 1.4)
+    }
+
+    private func startStretch() {
+        activity = .stretch
+        activityUntil = time + .random(in: 2.5...3.8)
+        tuckTarget = 0
+        say("stretch~", for: 1.8)
+    }
+
+    private func startNap() {
+        activity = .nap
+        activityUntil = time + .random(in: 12...22)
+        tuckTarget = 0
+        say("z z z", for: 3.0)
+    }
+
+    private func startSnack() {
+        guard !meeting, !music, message == nil else { return }
+        activity = .eat
+        activityUntil = time + 4.2
+        tuckTarget = 0
+        say(Bool.random() ? "munch munch" : "nom nom 🎋", for: 3.8)
+        onSnack?()
+    }
+
+    private func finishActivity() {
+        let ended = activity
+        activity = .idle
+        tuckTarget = 0
+        bubble = nil
+        if ended == .nap {
+            // Wake up gently: yawn, then stretch, then back to idle.
+            activity = .yawn
+            activityUntil = time + .random(in: 2.6...3.6)
+            say("z z Z", for: 2.2)
+            return
+        }
+        if ended == .yawn {
+            activity = .stretch
+            activityUntil = time + .random(in: 2.4...3.4)
+            say("stretch~", for: 1.8)
+            return
+        }
+        if ended == .run {
+            // Chain into the next activity quickly instead of sitting idle
+            // for seconds right after a run.
+            nextActivityAt = time + .random(in: 1...2.5)
+            return
+        }
+        nextActivityAt = time + .random(in: 4...9)
+    }
+
+    private func cancelActivity() {
+        guard activity != .idle else { return }
+        activity = .idle
+        activityUntil = 0
+        bubble = nil
+    }
+
+    private func reactToMouse() {
+        nextMouseReact = time + .random(in: 14...24)
+        guard activity != .eat else { return }
+
+        let wasHidden = activity == .hide || activity == .nap
+        if wasHidden {
+            // Waking from a nap or popping out of a hiding spot startles her
+            // for a beat before she waves.
+            activity = .startled
+            activityUntil = time + 1.0
+            tuckTarget = 0
+            say("found me!", for: 1.8)
+            return
+        }
+        say(["hi!", "boop!", "hehe", "you found me!"].randomElement()!, for: 1.6)
+        activity = .wave
+        activityUntil = time + 1.8
+        tuckTarget = 0
+        heartsUntil = time + 1.4
+    }
+
+    private func say(_ text: String, for seconds: Double) {
+        bubble = text
+        bubbleBorn = time
+        bubbleUntil = time + seconds
+    }
+
+    private func mouseInView() -> CGPoint? {
+        guard let window = window else { return nil }
+        return convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+    }
+
+    private func distance(_ a: CGPoint, to b: CGPoint) -> CGFloat {
+        hypot(a.x - b.x, a.y - b.y)
+    }
+
+    // MARK: drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.set()
+        dirtyRect.fill(using: .copy)
+
+        let e = smooth(expanded)
+        let island = islandRect()
+
+        // The dark island is the container: everything she does happens on top
+        // of it and is clipped to its outline, so nothing hangs below it.
+        drawIsland(island)
+
+        let miniAlpha = 1 - min(1, e * 6)
+        if miniAlpha > 0.01 {
+            NSGraphicsContext.saveGraphicsState()
+            islandPath(island).addClip()
+
+            let mini = makeMini(in: island)
+            drawMini(mini, alpha: miniAlpha)
+
+            if e < 0.05, let text = bubble {
+                let fadeIn = smooth(CGFloat((time - bubbleBorn) / 0.18))
+                let fadeOut = smooth(CGFloat((bubbleUntil - time) / 0.28))
+                drawBubble(text, beside: mini, island: island, alpha: miniAlpha * fadeIn * fadeOut)
+            }
+            if music && !meeting && tucked < 0.08 {
+                drawNotes(in: island, around: mini, alpha: miniAlpha)
+            }
+            if activity == .eat && tucked < 0.08 {
+                drawCrumbs(in: island, around: mini, alpha: miniAlpha)
+            }
+            if activity == .nap && tucked < 0.08 && bubble == nil {
+                drawZzz(in: island, around: mini, alpha: miniAlpha)
+            }
+            if time < heartsUntil {
+                drawHearts(in: island, around: mini, alpha: miniAlpha)
+            }
+
+            let earsAlpha = (meeting && behavior == .hide) ? 0
+                : smooth((tucked - 0.3) / 0.7) * miniAlpha
+            drawEars(in: island, at: mini.rect.midX, alpha: earsAlpha)
+
+            drawFocusRing(in: island, alpha: miniAlpha)
+            if music && !meeting {
+                drawTransport(in: island, alpha: miniAlpha)
+            }
+
+            NSGraphicsContext.restoreGraphicsState()
+        }
+
+        drawMessage(in: island, alpha: min(1, max(0, (e - 0.35) / 0.55)))
+        if panelOpen {
+            drawPanel(in: island, alpha: min(1, max(0, (e - 0.35) / 0.55)))
+        }
+    }
+
+    private func smooth(_ t: CGFloat) -> CGFloat {
+        let x = min(1, max(0, t))
+        return x * x * (3 - 2 * x)
+    }
+
+    private func islandRect() -> NSRect {
+        let e = smooth(expanded)
+        // The clicked card unfolds a little larger than an alert card.
+        let extraW: CGFloat = panelOpen ? 36 : 0
+        let extraH: CGFloat = panelOpen ? 32 : 0
+        let w = 236 + (384 - 236) * e + extraW * e + 10 * smooth(wake)
+        let h = 42 + (118 - 42) * e + extraH * e + 5 * smooth(wake)
+        return NSRect(x: (bounds.width - w) / 2, y: bounds.maxY - h, width: w, height: h)
+    }
+
+    private func isBlinking() -> Bool {
+        let c = (time * paceNow).truncatingRemainder(dividingBy: 4.4)
+        return c < 0.2 || (c > 0.42 && c < 0.56)   // occasional double-blink
+    }
+
+    private func currentSprite() -> Sprite {
+        if meeting { return sit }
+        if music {
+            let beat = Int(time * 1.55 * paceNow)
+            return danceFrames[beat % 4]
+        }
+        switch activity {
+        case .wave:
+            return waveFrames[Int(time * 2.6 * paceNow) % waveFrames.count]
+        case .look:
+            return lookSprite
+        case .eat:
+            // The last beat of a snack shows her with the empty stalk.
+            if activityUntil - time < 1.2 { return eatEmpty }
+            return Int(time * 2 * paceNow) % 2 == 0 ? eatSprite : eatSprite2
+        case .walk:
+            return walkFrames[Int(stridePhase) % walkFrames.count]
+        case .run:
+            return runFrames[Int(stridePhase) % runFrames.count]
+        case .peek:
+            // Sneak (low) → pop up → curious tilt hold → happy duck, looping.
+            let elapsed = max(0, time - peekStartedAt).truncatingRemainder(dividingBy: 3.4 * (1 / max(0.6, paceNow)))
+            let idx = elapsed < 0.7 ? 0 : elapsed < 1.6 ? 1 : elapsed < 2.8 ? 2 : 3
+            return peekNewFrames[idx]
+        case .stretch:
+            return stretchFrames[Int(time * 1.6 * paceNow) % stretchFrames.count]
+        case .yawn:
+            return yawnFrames[Int(time * 1.6 * paceNow) % yawnFrames.count]
+        case .groom:
+            return groom
+        case .hop:
+            let elapsed = max(0, time - hopStartedAt)
+            return hopFrames[Int(elapsed * 5 * paceNow) % hopFrames.count]
+        case .startled:
+            return startled
+        case .nap:
+            return curl
+        case .hide:
+            return isBlinking() ? sitBlink : sit
+        case .idle:
+            // Typing along with you: ready pose, then taps per keystroke,
+            // deep-focus frame while the keys are flying.
+            if time < typingUntil {
+                if time - typingEnteredAt < 0.5 { return typingFrames[0] }
+                typingKeyTimes.removeAll { $0 < time - 1.2 }
+                if typingKeyTimes.count >= 8 { return typingFrames[3] }
+                return [typingFrames[1], typingFrames[2], typingFrames[3], typingFrames[2]][typingStep % 4]
+            }
+            // 20-frame idle sequencer loop (anchor-based micro-reactions,
+            // breathing/drowsy, rare behavioral) — always returning to the
+            // neutral anchor frame between reactions.
+            if lean < -0.35 { return idleLookLeft }
+            if lean > 0.35 { return idleLookRight }
+            let totalDur = Self.idle20Loop.reduce(0) { $0 + $1.1 }
+            var t = (time * paceNow).truncatingRemainder(dividingBy: totalDur)
+            for (frame, dur) in Self.idle20Loop {
+                if t < dur { return idle20Frames[frame - 1] }
+                t -= dur
+            }
+            return idle20Frames[0]
+        }
+    }
+
+    private func makeMini(in island: NSRect) -> Mini {
+        let sprite = currentSprite()
+        // Scaled down with the island: a 32pt Kiko still has a visible face,
+        // paws and tail, while leaving headroom for a bubble inside the notch.
+        let h: CGFloat
+        if sprite === curl {
+            // Gentle breathing while she naps.
+            h = 27 + CGFloat(sin(time * 1.6)) * 0.5
+        } else if sprite === lookSprite {
+            h = 26
+        } else if activity == .walk {
+            h = 24
+        } else if activity == .run {
+            h = 26
+        } else if activity == .hop {
+            h = 28
+        } else if activity == .peek {
+            h = 38
+        } else if sprite === sit || sprite === sitBlink || sprite === idleInhale || sprite === idleExhale || sprite === idleBlink || sprite === idleLookLeft || sprite === idleLookRight || sprite === idleTilt || sprite === idleTail || idle20Frames.contains(where: { $0 === sprite }) || typingFrames.contains(where: { $0 === sprite }) {
+            // Quiet breathing while sitting in the island.
+            h = 32 + CGFloat(sin(time * 3.4)) * 0.5
+        } else {
+            h = 32
+        }
+        let w = h * sprite.units.width / sprite.units.height
+        let centerX = island.midX - 18 + wander + lean * 8
+        var y = island.minY
+
+        // A tiny bounce while dancing, running or waving keeps her lively.
+        if music && !meeting {
+            y += abs(CGFloat(sin(time * 3.2))) * 1.9
+        } else if activity == .wave {
+            y += abs(CGFloat(sin(time * 6))) * 0.7
+        } else if activity == .hop {
+            // Bounce from the hop's own start so she leaves the floor instead
+            // of teleporting to wherever the sine happened to be.
+            let elapsed = max(0, time - hopStartedAt)
+            y += abs(CGFloat(sin(elapsed * 6))) * 3.2
+        } else if activity == .walk {
+            y += abs(CGFloat(sin(stridePhase * .pi / 2))) * 0.5
+        } else if activity == .run {
+            y += abs(CGFloat(sin(stridePhase * .pi / 2))) * 1.0
+        } else if time < typingUntil {
+            y += abs(CGFloat(sin(time * 10 * paceNow))) * 0.5
+        } else if activity == .peek {
+            // Sink the face so the ledge line in the sprite is clipped by the
+            // notch floor and only her peeking face and paws show.
+            y -= 7
+        }
+        // Ducking for hide-and-seek sinks her through the island floor; only
+        // the ears drawn afterwards remain visible.
+        y -= tucked * 10
+
+        let result = Mini(sprite: sprite,
+                          rect: NSRect(x: centerX - w / 2, y: y, width: w, height: h))
+        // Remember the outgoing pose so drawMini can cross-fade into this one.
+        if let last = lastMini, last.sprite !== result.sprite {
+            fadingMini = last
+            miniChangedAt = time
+        }
+        lastMini = result
+        return result
+    }
+
+    private func drawMini(_ mini: Mini, alpha: CGFloat) {
+        var angle: CGFloat = 0
+        if meeting {
+            angle = 0
+        } else if music {
+            angle = CGFloat(sin(time * 6.3)) * 3.2
+        } else if activity == .wave {
+            angle = CGFloat(sin(time * 8)) * 3.5
+        } else if activity == .look {
+            angle = lean * 3
+        } else if activity == .startled {
+            // A quick shiver when she is startled awake.
+            angle = CGFloat(sin(time * 42)) * 2.5
+        } else if activity == .walk || activity == .run || activity == .peek || activity == .hop {
+            angle = 0
+        } else {
+            angle = CGFloat(sin(time * 1.1)) * 1.2 + lean * 3
+        }
+
+        // Cross-fade pose changes: outgoing pose underneath, incoming on top.
+        let transitionDuration: CFTimeInterval = (activity == .walk || activity == .run || activity == .hop) ? 0.05 : 0.12
+        var blend: CGFloat = 1
+        if fadingMini != nil {
+            blend = smooth(CGFloat((time - miniChangedAt) / CGFloat(transitionDuration)))
+            if blend >= 1 { fadingMini = nil }
+        }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        if angle != 0 {
+            let t = NSAffineTransform()
+            t.translateX(by: mini.rect.midX, yBy: mini.rect.minY)
+            t.rotate(byDegrees: -angle)
+            t.translateX(by: -mini.rect.midX, yBy: -mini.rect.minY)
+            t.concat()
+        }
+        // Walk and run sprites face right; turn through edge-on to face left.
+        if activity == .walk || activity == .run, facingBlend != 1 {
+            let f = NSAffineTransform()
+            f.translateX(by: mini.rect.midX, yBy: 0)
+            f.scaleX(by: facingBlend, yBy: 1)
+            f.translateX(by: -mini.rect.midX, yBy: 0)
+            f.concat()
+        }
+        if let fading = fadingMini, blend < 1 {
+            fading.sprite.image.draw(in: fading.rect, from: .zero, operation: .sourceOver,
+                                     fraction: alpha * (1 - tucked))
+        }
+        mini.sprite.image.draw(in: mini.rect, from: .zero, operation: .sourceOver,
+                               fraction: alpha * (1 - tucked) * blend)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Small transport buttons (prev / play-pause / next) at the island's right edge.
+    private func drawTransport(in island: NSRect, alpha: CGFloat) {
+        let rects = transportRects(in: island)
+        let glyphColor = NSColor(calibratedWhite: 1, alpha: 0.92 * alpha)
+        for (i, r) in rects.enumerated() {
+            NSColor(calibratedWhite: 1, alpha: 0.10 * alpha).setFill()
+            NSBezierPath(ovalIn: r).fill()
+            NSColor(calibratedWhite: 1, alpha: 0.16 * alpha).setStroke()
+            let ring = NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5))
+            ring.lineWidth = 1
+            ring.stroke()
+            drawTransportGlyph(i, center: NSPoint(x: r.midX, y: r.midY), color: glyphColor)
+        }
+    }
+
+    private func drawTransportGlyph(_ kind: Int, center: NSPoint, color: NSColor) {
+        color.setFill()
+        let h: CGFloat = 9
+        func triangle(_ dir: CGFloat) {
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: center.x - 4.5 * dir, y: center.y - h / 2))
+            p.line(to: NSPoint(x: center.x - 4.5 * dir, y: center.y + h / 2))
+            p.line(to: NSPoint(x: center.x + 5.5 * dir, y: center.y))
+            p.close()
+            p.fill()
+        }
+        switch kind {
+        case 0: // previous: bar + left triangle
+            NSBezierPath(rect: NSRect(x: center.x - 6, y: center.y - h / 2, width: 2.4, height: h)).fill()
+            triangle(-1)
+        case 1: // pause (music is playing when controls show)
+            NSBezierPath(rect: NSRect(x: center.x - 4.5, y: center.y - h / 2, width: 3, height: h)).fill()
+            NSBezierPath(rect: NSRect(x: center.x + 1.5, y: center.y - h / 2, width: 3, height: h)).fill()
+        default: // next: right triangle + bar
+            triangle(1)
+            NSBezierPath(rect: NSRect(x: center.x + 3.6, y: center.y - h / 2, width: 2.4, height: h)).fill()
+        }
+    }
+
+    /// Focus countdown ring at the island's left edge: a progress arc
+    /// (elapsed fraction) around the remaining time.
+    private func drawFocusRing(in island: NSRect, alpha: CGFloat) {
+        guard let f = focusProvider?(), f.running || f.remaining < f.total - 0.5 else { return }
+        let center = NSPoint(x: island.minX + 20, y: island.midY)
+        let radius: CGFloat = 11
+
+        NSColor(calibratedWhite: 1, alpha: 0.15 * alpha).setStroke()
+        let track = NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
+                                                width: radius * 2, height: radius * 2))
+        track.lineWidth = 2.5
+        track.stroke()
+
+        let frac = f.total > 0 ? min(1, max(0, 1 - f.remaining / f.total)) : 0
+        if frac > 0.003 {
+            let arc = NSBezierPath()
+            arc.appendArc(withCenter: center, radius: radius,
+                          startAngle: 90, endAngle: 90 - 360 * frac, clockwise: true)
+            NSColor(calibratedRed: 1, green: 0.72, blue: 0.35, alpha: alpha).setStroke()
+            arc.lineWidth = 2.5
+            arc.lineCapStyle = .round
+            arc.stroke()
+        }
+
+        let secs = Int(ceil(f.remaining))
+        let text = String(format: "%d:%02d", secs / 60, secs % 60)
+        (text as NSString).draw(at: NSPoint(x: center.x + 16, y: center.y - 5), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: 0.92, alpha: alpha)
+        ])
+    }
+
+    private func drawNotes(in island: NSRect, around mini: Mini, alpha: CGFloat) {
+        let font = NSFont.systemFont(ofSize: 8.5, weight: .bold)
+        for i in 0..<4 {
+            let phase = (time * 0.5 + Double(i) * 0.24).truncatingRemainder(dividingBy: 1)
+            let side: CGFloat = i % 2 == 0 ? 1 : -1
+            let x = mini.rect.midX + side * 32
+                + CGFloat(sin(time * 1.8 + Double(i) * 1.9)) * 5
+            let y = island.minY + 8 + CGFloat(phase) * 27
+            let a = (1 - phase) * 0.85 * alpha
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor(calibratedRed: 1, green: 0.66, blue: 0.4, alpha: a)
+            ]
+            ("♪" as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+        }
+    }
+
+    /// Two little hearts float up when she is glad to see you.
+    private func drawHearts(in island: NSRect, around mini: Mini, alpha: CGFloat) {
+        let left = 1 - (heartsUntil - time) / 1.4
+        for i in 0..<2 {
+            let phase = min(1, max(0, left - Double(i) * 0.25))
+            guard phase < 1 else { continue }
+            let x = mini.rect.midX + (i == 0 ? -14 : 14) + CGFloat(sin(time * 3 + Double(i) * 2)) * 3
+            let y = mini.rect.maxY - 6 + CGFloat(phase) * 22
+            let size: CGFloat = 7 + CGFloat(phase) * 2
+            let a = CGFloat(1 - phase) * 0.9 * alpha
+            let heart = NSBezierPath()
+            heart.move(to: NSPoint(x: x, y: y - size * 0.35))
+            heart.curve(to: NSPoint(x: x, y: y + size * 0.45),
+                        controlPoint1: NSPoint(x: x - size * 0.55, y: y + size * 0.15),
+                        controlPoint2: NSPoint(x: x - size * 0.35, y: y + size * 0.55))
+            heart.curve(to: NSPoint(x: x, y: y - size * 0.35),
+                        controlPoint1: NSPoint(x: x + size * 0.35, y: y + size * 0.55),
+                        controlPoint2: NSPoint(x: x + size * 0.55, y: y + size * 0.15))
+            heart.close()
+            NSColor(calibratedRed: 1, green: 0.5, blue: 0.55, alpha: a).setFill()
+            heart.fill()
+        }
+    }
+
+    /// Little crumbs tumble from her mouth to the floor while she nibbles.
+    private func drawCrumbs(in island: NSRect, around mini: Mini, alpha: CGFloat) {
+        let font = NSFont.systemFont(ofSize: 6.5, weight: .bold)
+        for i in 0..<3 {
+            let phase = (time * 1.4 + Double(i) * 0.37).truncatingRemainder(dividingBy: 1)
+            let x = mini.rect.midX + CGFloat(sin(time * 2 + Double(i) * 2.4)) * 5 + CGFloat(i - 1) * 5
+            // Start at her mouth and drop to the floor.
+            let y = mini.rect.minY + 20 - CGFloat(phase) * 17
+            let a = (1 - phase) * 0.8 * alpha
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor(calibratedRed: 0.9, green: 0.75, blue: 0.45, alpha: a)
+            ]
+            ("·" as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+        }
+    }
+
+    /// Slow floating z's drift up from her while she sleeps.
+    private func drawZzz(in island: NSRect, around mini: Mini, alpha: CGFloat) {
+        let font = NSFont.systemFont(ofSize: 8, weight: .bold)
+        for i in 0..<3 {
+            let phase = (time * 0.35 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1)
+            let x = mini.rect.maxX - 6 + CGFloat(phase) * 13 + CGFloat(i) * 2
+            let y = mini.rect.maxY - 6 + CGFloat(phase) * 20
+            let a = CGFloat(sin(Double(phase) * .pi)) * 0.8 * alpha
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor(calibratedWhite: 0.9, alpha: a)
+            ]
+            ("z" as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+        }
+    }
+
+    private func drawBubble(_ text: String, beside mini: Mini, island: NSRect, alpha: CGFloat) {
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 9.5, weight: .semibold),
+            .foregroundColor: NSColor(red: 0.27, green: 0.16, blue: 0.11, alpha: alpha)
+        ]
+        let bound = (text as NSString).boundingRect(with: NSSize(width: 86, height: 100),
+                                                    options: [.usesLineFragmentOrigin], attributes: attrs)
+        let w = max(30, ceil(bound.width) + 12)
+        let h = max(18, ceil(bound.height) + 6)
+
+        // Most bubbles sit beside her face. When she is curled up or hiding,
+        // the bubble floats above her instead and points down.
+        let sitsAbove = activity == .hide || activity == .nap
+        let r: NSRect
+        let tail = NSBezierPath()
+
+        if sitsAbove {
+            let wantX = mini.rect.midX + (activity == .hide ? 0 : 40)
+            let x = min(max(wantX - w / 2, island.minX + 5), island.maxX - 5 - w)
+            let y = min(island.maxY - 4 - h,
+                        activity == .hide ? island.minY + 19 : island.minY + 23)
+            r = NSRect(x: x, y: y, width: w, height: h)
+            let tx = min(max(mini.rect.midX + (activity == .hide ? 0 : 12),
+                             r.minX + 8), r.maxX - 8)
+            tail.move(to: NSPoint(x: tx - 3.5, y: r.minY + 1))
+            tail.line(to: NSPoint(x: tx, y: r.minY - 4))
+            tail.line(to: NSPoint(x: tx + 3.5, y: r.minY + 1))
+        } else {
+            let gap: CGFloat = 4
+            var onRight = true
+            var x = mini.rect.maxX + gap
+            if x + w > island.maxX - 5 {
+                onRight = false
+                x = mini.rect.minX - gap - w
+            }
+            x = min(max(x, island.minX + 5), island.maxX - 5 - w)
+
+            let yMin = island.minY + 4
+            let yMax = island.maxY - 4 - h
+            let y = min(yMax, max(yMin, mini.rect.midY - h / 2))
+            r = NSRect(x: x, y: y, width: w, height: h)
+
+            let ty = min(r.maxY - 7, max(r.minY + 7, mini.rect.midY))
+            if onRight {
+                tail.move(to: NSPoint(x: r.minX + 1, y: ty))
+                tail.line(to: NSPoint(x: r.minX - 4, y: ty + 3))
+                tail.line(to: NSPoint(x: r.minX - 4, y: ty - 3))
+            } else {
+                tail.move(to: NSPoint(x: r.maxX - 1, y: ty))
+                tail.line(to: NSPoint(x: r.maxX + 4, y: ty + 3))
+                tail.line(to: NSPoint(x: r.maxX + 4, y: ty - 3))
+            }
+        }
+        tail.close()
+
+        let path = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(red: 0.35, green: 0.18, blue: 0.08, alpha: 0.25)
+        shadow.shadowBlurRadius = 4
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        shadow.set()
+        NSColor(red: 1, green: 0.985, blue: 0.96, alpha: 0.98 * alpha).setFill()
+        path.fill()
+        tail.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSColor(red: 0.95, green: 0.85, blue: 0.76, alpha: alpha).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        (text as NSString).draw(with: r.insetBy(dx: 6, dy: 3),
+                                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                attributes: attrs)
+    }
+
+    private func islandPath(_ r: NSRect) -> NSBezierPath {
+        let radius = min(14, r.height / 2)
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: r.minX, y: r.maxY))
+        p.line(to: NSPoint(x: r.minX, y: r.minY + radius))
+        p.appendArc(withCenter: NSPoint(x: r.minX + radius, y: r.minY + radius),
+                    radius: radius, startAngle: 180, endAngle: 270, clockwise: false)
+        p.line(to: NSPoint(x: r.maxX - radius, y: r.minY))
+        p.appendArc(withCenter: NSPoint(x: r.maxX - radius, y: r.minY + radius),
+                    radius: radius, startAngle: 270, endAngle: 360, clockwise: false)
+        p.line(to: NSPoint(x: r.maxX, y: r.maxY))
+        p.close()
+        return p
+    }
+
+    private func drawIsland(_ r: NSRect) {
+        // A clean, hard-edged black notch: no drop shadow and no outline, so
+        // there is no fuzzy halo around it on any background.
+        let path = islandPath(r)
+        NSColor.black.setFill()
+        path.fill()
+
+        // A faint warm pool of light on the floor where she plays, clipped to
+        // the notch so it never bleeds onto the desktop.
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        let pool = NSBezierPath(ovalIn: NSRect(x: r.midX + wander - 55,
+                                               y: r.minY - 10, width: 110, height: 24))
+        NSColor(calibratedRed: 1, green: 0.72, blue: 0.45, alpha: 0.05).setFill()
+        pool.fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Just the top of her head and ears, peeking over the island floor.
+    private func drawEars(in island: NSRect, at x: CGFloat, alpha: CGFloat) {
+        guard alpha > 0.01 else { return }
+        let image = ears.image
+        let w: CGFloat = 50
+        let h = w * image.size.height / image.size.width
+        let bob = CGFloat(sin(time * 1.6)) * 1.0
+        // The peek sprite has transparent space above the ears; sink the frame
+        // so only the ear band sits above the island's bottom edge.
+        let r = NSRect(x: x - w / 2, y: island.minY - h * 0.088 + bob,
+                       width: w, height: h)
+        image.draw(in: r, from: .zero, operation: .sourceOver, fraction: alpha)
+    }
+
+    private func drawMessage(in island: NSRect, alpha: CGFloat) {
+        guard let message = message, alpha > 0.01 else { return }
+
+        let side = min(70, island.height - 24)
+        let avatar = NSRect(x: island.minX + 18, y: island.midY - side / 2, width: side, height: side)
+        drawAvatar(in: avatar, alpha: alpha)
+
+        if urgent {
+            let dot = NSRect(x: avatar.maxX - 18, y: avatar.maxY - 18, width: 10, height: 10)
+            NSColor(calibratedRed: 1, green: 0.45, blue: 0.28, alpha: alpha).setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            NSColor(calibratedWhite: 0.055, alpha: alpha).setStroke()
+            let ring = NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5))
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+
+        let x = avatar.maxX + 16
+        let textWidth = max(1, island.maxX - 18 - x)
+        let titleRect = NSRect(x: x, y: island.maxY - 30, width: textWidth, height: 15)
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .bold),
+            .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha),
+            .kern: 1.2
+        ]
+        ("KIKO" as NSString).draw(in: titleRect, withAttributes: titleAttrs)
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = 1.5
+        paragraph.maximumLineHeight = 17
+        let messageAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: 0.97, alpha: alpha),
+            .paragraphStyle: paragraph
+        ]
+        let messageRect = NSRect(x: x, y: island.minY + 13, width: textWidth,
+                                 height: max(0, island.maxY - 38 - (island.minY + 13)))
+        (message as NSString).draw(with: messageRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                   attributes: messageAttrs)
+    }
+
+    /// The clicked notch card: a bigger Kiko, her live stats, and feed buttons.
+    private func drawPanel(in island: NSRect, alpha: CGFloat) {
+        guard panelOpen, alpha > 0.01 else { return }
+
+        // A faint hard outline separates the card from the fullscreen app.
+        let outline = islandPath(island)
+        NSColor(calibratedWhite: 1, alpha: 0.10 * alpha).setStroke()
+        outline.lineWidth = 1
+        outline.stroke()
+
+        // Bigger Kiko on the left, eating while a feed is playing out.
+        let sprite = panelSprite()
+        let bigH = max(40, min(112, island.height - 38))
+        let bigW = bigH * sprite.units.width / max(0.1, sprite.units.height)
+        var bigRect = NSRect(x: island.minX + 18, y: island.minY + 16, width: bigW, height: bigH)
+        if feedingKind == nil || time >= feedingUntil {
+            bigRect.origin.y += CGFloat(sin(time * 1.6)) * 1.0
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        sprite.image.draw(in: bigRect, from: .zero, operation: .sourceOver, fraction: alpha)
+        NSGraphicsContext.restoreGraphicsState()
+
+        // Divider between Kiko and her stats.
+        let dividerX = island.minX + 150
+        let divider = NSBezierPath()
+        divider.move(to: NSPoint(x: dividerX, y: island.minY + 18))
+        divider.line(to: NSPoint(x: dividerX, y: island.maxY - 18))
+        NSColor(calibratedWhite: 1, alpha: 0.10 * alpha).setStroke()
+        divider.lineWidth = 1
+        divider.stroke()
+
+        let stats = statsProvider?() ?? Stats()
+        let contentX = panelContentX(in: island)
+        let contentW = panelContentWidth(in: island)
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold),
+            .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha),
+            .kern: 1.2
+        ]
+        ("KIKO" as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 24), withAttributes: titleAttrs)
+
+        // Bamboo stash, top-right.
+        let stash = "🎋 ×\(stats.bamboo)"
+        let stashAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: 0.92, alpha: alpha)
+        ]
+        let stashW = (stash as NSString).size(withAttributes: stashAttrs).width
+        (stash as NSString).draw(at: NSPoint(x: island.maxX - 18 - stashW, y: island.maxY - 23),
+                                 withAttributes: stashAttrs)
+
+        // A short status line: thanks while/after eating, otherwise today's totals.
+        let note: String
+        if let kind = feedingKind, time < feedingUntil {
+            note = kind == .apple ? "crunch crunch 🍎" : "nom nom 🎋"
+        } else if time < panelNoteUntil {
+            note = "thank you ♥"
+        } else {
+            note = "🐾 \(stats.today.steps) steps · 🍎 \(stats.today.snacks) snacks today"
+        }
+        let noteColor: NSColor = (feedingKind != nil && time < panelNoteUntil)
+            ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
+            : NSColor(calibratedWhite: 0.68, alpha: alpha)
+        (note as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 42),
+                                withAttributes: [
+                                    .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                                    .foregroundColor: noteColor
+                                ])
+
+        let barY0 = island.maxY - 64
+        drawStatBar(label: "⚡ Energy", value: stats.energy / 100,
+                    color: NSColor(calibratedRed: 1, green: 0.72, blue: 0.35, alpha: alpha),
+                    x: contentX, y: barY0, width: contentW, alpha: alpha)
+        drawStatBar(label: "😊 Joy", value: stats.joy / 100,
+                    color: NSColor(calibratedRed: 1, green: 0.55, blue: 0.62, alpha: alpha),
+                    x: contentX, y: barY0 - 18, width: contentW, alpha: alpha)
+        drawStatBar(label: "🍽 Hungry", value: stats.hunger / 100,
+                    color: NSColor(calibratedRed: 1, green: 0.5, blue: 0.45, alpha: alpha),
+                    x: contentX, y: barY0 - 36, width: contentW, alpha: alpha)
+
+        drawFeedButton(title: "🍎 Apple", rect: appleButtonRect(in: island), alpha: alpha)
+        drawFeedButton(title: "🎋 Bamboo", rect: bambooButtonRect(in: island), alpha: alpha)
+    }
+
+    private func panelSprite() -> Sprite {
+        if let kind = feedingKind, time < feedingUntil {
+            let elapsed = max(0, time - feedingStartedAt)
+            if kind == .apple {
+                return Int(elapsed * 1.25) % 2 == 0 ? apple1 : apple2
+            }
+            if feedingUntil - time < 1.0 { return eatEmpty }
+            return Int(elapsed * 1.6) % 2 == 0 ? eatSprite : eatSprite2
+        }
+        if music && !meeting {
+            let beat = Int(time * 1.55 * paceNow)
+            return danceFrames[beat % 4]
+        }
+        return isBlinking() ? sitBlink : sit
+    }
+
+    private func drawStatBar(label: String, value: Double, color: NSColor,
+                             x: CGFloat, y: CGFloat, width: CGFloat, alpha: CGFloat) {
+        let pct = Int(min(100, max(0, value * 100)))
+        let text = "\(label) \(pct)%"
+        (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
+            .foregroundColor: NSColor(calibratedWhite: 0.88, alpha: alpha)
+        ])
+        let barX = x + 104
+        let barW = max(20, width - 104)
+        let barRect = NSRect(x: barX, y: y + 2, width: barW, height: 7)
+        NSColor(calibratedWhite: 1, alpha: 0.12 * alpha).setFill()
+        NSBezierPath(roundedRect: barRect, xRadius: 3.5, yRadius: 3.5).fill()
+        let fillW = barW * CGFloat(min(1, max(0, value)))
+        if fillW > 0.5 {
+            color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: barX, y: y + 2, width: fillW, height: 7),
+                         xRadius: 3.5, yRadius: 3.5).fill()
+        }
+    }
+
+    private func drawFeedButton(title: String, rect: NSRect, alpha: CGFloat) {
+        let hovered = mouseInView().map { rect.contains($0) } ?? false
+        let path = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
+        NSColor(red: 1, green: hovered ? 0.93 : 0.97, blue: hovered ? 0.82 : 0.90,
+                alpha: alpha).setFill()
+        path.fill()
+        NSColor(red: 0.27, green: 0.16, blue: 0.11, alpha: 0.35 * alpha).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: NSColor(red: 0.27, green: 0.16, blue: 0.11, alpha: alpha)
+        ]
+        let size = (title as NSString).size(withAttributes: attrs)
+        (title as NSString).draw(at: NSPoint(x: rect.midX - size.width / 2,
+                                             y: rect.midY - size.height / 2),
+                                 withAttributes: attrs)
+    }
+
+    private func drawAvatar(in rect: NSRect, alpha: CGFloat) {
+        let image = face.image
+        let crop = NSRect(x: 0, y: image.size.height * 0.02, width: image.size.width,
+                          height: image.size.height * 0.96)
+        let scale = max(rect.width / crop.width, rect.height / crop.height)
+        let drawn = NSSize(width: crop.width * scale, height: crop.height * scale)
+        let target = NSRect(x: rect.midX - drawn.width / 2, y: rect.midY - drawn.height / 2,
+                            width: drawn.width, height: drawn.height)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: rect, xRadius: 16, yRadius: 16).addClip()
+        image.draw(in: target, from: crop, operation: .sourceOver, fraction: alpha)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
