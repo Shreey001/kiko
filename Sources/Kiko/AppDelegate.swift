@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pet: Pet!
     private var status: NSStatusItem!
     private var statsWindow: StatsWindow?
+    private var welcomeWindow: WelcomeWindow?
     private let sizes: [(String, CGFloat)] = [("Extra Small", 70), ("Small", 95), ("Medium", 130), ("Large", 170)]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.fill(m)
             NSMenu.popUpContextMenu(m, with: event, for: self.pet.view)
         }
+
+        if WelcomeWindow.shouldShowOnLaunch {
+            showWelcome()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) { pet.stop() }
@@ -54,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(info("joy     \(dots(s.joy))"))
         menu.addItem(info("energy  \(dots(s.energy))\(powerNote)"))
         menu.addItem(item("Kiko's day…", "chart.bar.fill", #selector(showStats), "s"))
+        menu.addItem(item("Welcome guide 🎋", "sparkles", #selector(showWelcome), ""))
         menu.addItem(.separator())
 
         if pet.isHidden {
@@ -234,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         section("PRETEND FESTIVAL", [("Christmas", "fest.christmas"), ("New Year", "fest.newyear"), ("Thanksgiving", "fest.thanks"),
                                      ("Red Panda Day", "fest.redpanda"), ("Real date", "fest.real")])
         section("LIFE", [("Fall asleep and wake (away mode)", "life.sleep"), ("Say today's greeting again", "life.greet"),
+                         ("Show welcome guide", "welcome.show"),
                          ("Goodbye walk, back in 15 s", "life.bye"), ("Reminder in 10 seconds", "life.reminder"),
                          ("Agent alert: done", "life.done"), ("Agent alert: needs you", "life.needs")])
         lab.submenu = m
@@ -243,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func runTest(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         if id == "stats.show" { showStats(); return }
+        if id == "welcome.show" { showWelcome(); return }
         pet.test(id)
     }
 
@@ -333,6 +341,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func hideKiko() { pet.hide() }
     @objc private func hideHour() { pet.hide(for: 60) }
     @objc private func showKiko() { pet.show() }
+
+    @objc private func showWelcome() {
+        if welcomeWindow == nil {
+            welcomeWindow = WelcomeWindow(pet: pet)
+        }
+        welcomeWindow?.present()
+    }
 
     @objc private func showStats() {
         pet.refreshStatsDay()
