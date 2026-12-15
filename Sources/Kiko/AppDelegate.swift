@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var status: NSStatusItem!
     private var statsWindow: StatsWindow?
     private var welcomeWindow: WelcomeWindow?
+    private var homeWindow: HomeWindow?
     private let sizes: [(String, CGFloat)] = [("Extra Small", 70), ("Small", 95), ("Medium", 130), ("Large", 170)]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -60,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(info("energy  \(dots(s.energy))\(powerNote)"))
         menu.addItem(item("Kiko's day…", "chart.bar.fill", #selector(showStats), "s"))
         menu.addItem(item("Welcome guide 🎋", "sparkles", #selector(showWelcome), ""))
+        menu.addItem(item("Kiko Home…", "house.fill", #selector(showHome), "h"))
         menu.addItem(.separator())
 
         if pet.isHidden {
@@ -344,9 +346,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showWelcome() {
         if welcomeWindow == nil {
-            welcomeWindow = WelcomeWindow(pet: pet)
+            welcomeWindow = WelcomeWindow(pet: pet) { [weak self] in
+                self?.showHome()
+            }
         }
         welcomeWindow?.present()
+    }
+
+    @objc private func showHome() {
+        if homeWindow == nil {
+            homeWindow = HomeWindow(pet: pet) { [weak self] in
+                self?.showStats()
+            }
+        }
+        homeWindow?.present()
     }
 
     @objc private func showStats() {
