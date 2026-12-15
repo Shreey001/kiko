@@ -25,7 +25,7 @@ final class WelcomeWindow: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .moveToActiveSpace]
+        collectionBehavior = [.canJoinAllSpaces]
         isReleasedWhenClosed = false
 
         let rootView = WelcomeOnboardingView(pet: pet) { [weak self] in
@@ -33,7 +33,16 @@ final class WelcomeWindow: NSPanel {
             self?.close()
             onFinish?()
         }
-        contentView = NSHostingView(rootView: rootView)
+        let hostingView = NSHostingView(rootView: rootView)
+        // Stop the hosting view from resizing the panel to its fitting
+        // size (which made it a narrow 246pt-wide strip); we pin the
+        // window frame ourselves in present().
+        hostingView.sizingOptions = []
+        contentView = hostingView
+        // Pin the hosting view to the intended content size so SwiftUI's
+        // flexible content can't inflate the panel to fullscreen size.
+        contentView?.frame = NSRect(x: 0, y: 0, width: 560, height: 450)
+        contentView?.autoresizingMask = [.width, .height]
     }
 
     override func close() {
