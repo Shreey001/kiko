@@ -79,13 +79,13 @@ private struct WelcomeOnboardingView: View {
 
     private let totalSteps = 5
 
-    // Palette matching StatsWindow.swift
-    private let bgPaper = Color(red: 1.0, green: 0.985, blue: 0.96)
-    private let cardFill = Color(red: 0.965, green: 0.935, blue: 0.895)
-    private let borderTone = Color(red: 0.90, green: 0.81, blue: 0.71)
-    private let inkPrimary = Color(red: 0.28, green: 0.17, blue: 0.11)
-    private let inkSecondary = Color(red: 0.50, green: 0.38, blue: 0.30)
-    private let accentTerracotta = Color(red: 0.88, green: 0.37, blue: 0.18)
+    // Colours come from KikoTheme so this guide matches every other window, in light and dark.
+    private let bgPaper = Color.kikoPaper
+    private let cardFill = Color.kikoCard
+    private let borderTone = Color.kikoBorder
+    private let inkPrimary = Color.kikoInk
+    private let inkSecondary = Color.kikoInkSoft
+    private let accentTerracotta = Color.kikoTerracotta
 
     init(pet: Pet, onComplete: @escaping () -> Void) {
         self.pet = pet
@@ -195,9 +195,9 @@ private struct WelcomeOnboardingView: View {
     private var stepWelcome: some View {
         VStack(spacing: 14) {
             HStack(alignment: .bottom, spacing: 6) {
-                SpriteView(name: "wave_2", height: 112)
-                SpriteView(name: "prop_stalk", height: 96)
-                SpriteView(name: "prop_apple", height: 32)
+                KikoSprite(name: "wave_2", height: 112)
+                KikoSprite(name: "prop_stalk", height: 96)
+                KikoSprite(name: "prop_apple", height: 32)
             }
 
             Text("Welcome to Kiko 🎋")
@@ -231,12 +231,12 @@ private struct WelcomeOnboardingView: View {
                 previewCard(caption: "Desktop & Window edges") {
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.white.opacity(0.85))
+                            .fill(Color.kikoRaised)
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(borderTone, lineWidth: 1))
                             .frame(height: 68)
                         HStack(alignment: .bottom, spacing: 8) {
-                            SpriteView(name: "walk_2", height: 64)
-                            SpriteView(name: "prop_stalk", height: 74)
+                            KikoSprite(name: "walk_2", height: 64)
+                            KikoSprite(name: "prop_stalk", height: 74)
                         }
                         .offset(y: -36)
                     }
@@ -251,7 +251,7 @@ private struct WelcomeOnboardingView: View {
                         Capsule()
                             .fill(Color.black)
                             .frame(width: 110, height: 32)
-                            .overlay(SpriteView(name: "desk_peek", height: 26))
+                            .overlay(KikoSprite(name: "desk_peek", height: 26))
                             .padding(.top, 8)
                     }
                     .frame(height: 115, alignment: .center)
@@ -289,7 +289,7 @@ private struct WelcomeOnboardingView: View {
 
             // Call Behavior Card
             HStack(spacing: 14) {
-                SpriteView(name: "desk_sit", height: 58)
+                KikoSprite(name: "desk_sit", height: 58)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("When in calls / meetings:")
                         .font(.system(size: 13, weight: .semibold))
@@ -314,7 +314,7 @@ private struct WelcomeOnboardingView: View {
 
             // Agent Inbox Card
             HStack(spacing: 14) {
-                SpriteView(name: "desk_wave", height: 58)
+                KikoSprite(name: "desk_wave", height: 58)
                 VStack(alignment: .leading, spacing: 5) {
                     Text("AI Agent Notifications")
                         .font(.system(size: 13, weight: .semibold))
@@ -331,7 +331,7 @@ private struct WelcomeOnboardingView: View {
                         .foregroundColor(inkPrimary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white))
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.kikoRaised))
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(borderTone, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
@@ -354,8 +354,8 @@ private struct WelcomeOnboardingView: View {
             )
 
             HStack(alignment: .bottom, spacing: 6) {
-                SpriteView(name: "mood_charged", height: 96)
-                SpriteView(name: "prop_stalk", height: 86)
+                KikoSprite(name: "mood_charged", height: 96)
+                KikoSprite(name: "prop_stalk", height: 86)
             }
 
             VStack(spacing: 0) {
@@ -439,7 +439,7 @@ private struct WelcomeOnboardingView: View {
 
     private func miniFeatureTile(sprite: String, title: String) -> some View {
         VStack(spacing: 6) {
-            SpriteView(name: sprite, height: 54)
+            KikoSprite(name: sprite, height: 54)
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(inkPrimary)
@@ -469,21 +469,5 @@ private struct WelcomeOnboardingView: View {
                 // Fails gracefully when run unbundled via `swift run`
             }
         }
-    }
-}
-
-/// Renders one of Kiko's PNG sprites at a crisp aspect ratio.
-private struct SpriteView: View {
-    let name: String
-    let height: CGFloat
-
-    var body: some View {
-        let sprite = Sprites.get(name)
-        let width = height * sprite.units.width / max(0.1, sprite.units.height)
-        Image(nsImage: sprite.image)
-            .resizable()
-            .interpolation(.high)
-            .aspectRatio(contentMode: .fit)
-            .frame(width: width, height: height)
     }
 }

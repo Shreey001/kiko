@@ -1,11 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// Main "Kiko Home" dashboard window accessible after onboarding or via the menu bar.
+/// "Kiko Home": Kiko's main window. Overview has her needs, care and games;
+/// Today has everything she has done today (what used to be the "Kiko's day" card).
 final class HomeWindow: NSPanel {
-    init(pet: Pet, onOpenStats: @escaping () -> Void) {
+    static let size = NSSize(width: 580, height: 600)
+    private let model: HomeModel
+
+    init(pet: Pet, onOpenSettings: @escaping () -> Void) {
+        model = HomeModel()
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 660),
+            contentRect: NSRect(origin: .zero, size: HomeWindow.size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -23,24 +28,24 @@ final class HomeWindow: NSPanel {
         collectionBehavior = [.canJoinAllSpaces]
         isReleasedWhenClosed = false
 
-        let rootView = KikoHomeView(pet: pet, onOpenStats: onOpenStats)
-        let hostingView = NSHostingView(rootView: rootView)
+        let hostingView = NSHostingView(rootView: KikoHomeView(pet: pet, model: model, onOpenSettings: onOpenSettings))
         hostingView.sizingOptions = []
         contentView = hostingView
-        contentView?.frame = NSRect(x: 0, y: 0, width: 600, height: 660)
+        contentView?.frame = NSRect(origin: .zero, size: HomeWindow.size)
         contentView?.autoresizingMask = [.width, .height]
     }
 
-    func present() {
+    func present(tab: HomeTab = .overview) {
+        model.tab = tab
         NSApp.activate(ignoringOtherApps: true)
         orderFrontRegardless()
         makeKey()
-        // Pin to the intended size, centered on the mouse's screen (the
-        // hosting view may have inflated the panel to fullscreen size).
+        // Pin to the intended size, centred on the mouse's screen (the
+        // hosting view may have inflated the panel to full-screen size).
         let mouse = NSEvent.mouseLocation
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
             let area = screen.visibleFrame
-            var winFrame = frameRect(forContentRect: NSRect(x: 0, y: 0, width: 600, height: 660))
+            var winFrame = frameRect(forContentRect: NSRect(origin: .zero, size: HomeWindow.size))
             winFrame.origin = NSPoint(
                 x: area.midX - winFrame.width / 2,
                 y: area.midY - winFrame.height / 2 + area.height * 0.03
@@ -51,344 +56,255 @@ final class HomeWindow: NSPanel {
     }
 }
 
-// MARK: - SwiftUI Dashboard View
+enum HomeTab: String, CaseIterable {
+    case overview = "Overview"
+    case today = "Today"
+}
+
+/// Lets the menu open Home straight onto a tab.
+final class HomeModel: ObservableObject {
+    @Published var tab: HomeTab = .overview
+}
+
+// MARK: - The view
 
 private struct KikoHomeView: View {
     let pet: Pet
-    let onOpenStats: () -> Void
+    @ObservedObject var model: HomeModel
+    let onOpenSettings: () -> Void
 
-    @State private var energy: Double = 80
-    @State private var joy: Double = 80
-    @State private var fullness: Double = 80
-    @State private var isHidden: Bool = false
-    @State private var laserActive: Bool = false
-    @State private var butterflyActive: Bool = false
-
-    @State private var notchLounge: Bool
-    @State private var musicDances: Bool
-    @State private var windowAdventures: Bool
-    @State private var callBehavior: CallBehavior
+    @State private var stats = Stats()
+    @State private var isHidden = false
+    @State private var laserActive = false
+    @State private var butterflyActive = false
+    @State private var sleeping = false
 
     private let timer = Timer.publish(every: 0.8, on: .main, in: .common).autoconnect()
 
-    // Palette matching StatsWindow.swift & WelcomeWindow.swift
-    private let bgPaper = Color(red: 1.0, green: 0.985, blue: 0.96)
-    private let cardFill = Color(red: 0.965, green: 0.935, blue: 0.895)
-    private let borderTone = Color(red: 0.90, green: 0.81, blue: 0.71)
-    private let inkPrimary = Color(red: 0.28, green: 0.17, blue: 0.11)
-    private let inkSecondary = Color(red: 0.50, green: 0.38, blue: 0.30)
-    private let accentTerracotta = Color(red: 0.88, green: 0.37, blue: 0.18)
-    private let accentBamboo = Color(red: 0.30, green: 0.62, blue: 0.34)
-    private let accentGold = Color(red: 0.86, green: 0.62, blue: 0.18)
-
-    init(pet: Pet, onOpenStats: @escaping () -> Void) {
-        self.pet = pet
-        self.onOpenStats = onOpenStats
-        _notchLounge = State(initialValue: pet.notchLounge)
-        _musicDances = State(initialValue: pet.musicDances)
-        _windowAdventures = State(initialValue: pet.windowAdventures)
-        _callBehavior = State(initialValue: pet.callBehavior)
-    }
-
     var body: some View {
-        VStack(spacing: 16) {
-            // Top Bar Header
-            HStack(spacing: 10) {
-                Text("Kiko Home 🎋")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(inkPrimary)
-
-                statusBadge
-
-                Spacer()
-
-                Button(action: onOpenStats) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chart.bar.fill")
-                        Text("View Stats")
-                    }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(inkPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(cardFill))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(borderTone, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            Picker("", selection: $model.tab) {
+                ForEach(HomeTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding(.top, 26)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 220)
 
-            // Hero Pet Card + Vitals + Care Actions
-            HStack(spacing: 18) {
-                HStack(alignment: .bottom, spacing: 4) {
-                    HomeSpriteView(name: pet.mode == .sleep ? "life_curl" : "wave_2", height: 104)
-                    HomeSpriteView(name: "prop_stalk", height: 92)
-                }
-                .frame(width: 150)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    statBar(icon: "bolt.fill", label: "Energy", value: energy, color: accentTerracotta)
-                    statBar(icon: "sparkles", label: "Joy", value: joy, color: accentGold)
-                    statBar(icon: "pawprint.fill", label: "Fullness", value: fullness, color: accentBamboo)
-
-                    HStack(spacing: 8) {
-                        careButton(title: "Feed Bamboo", icon: "leaf.fill", tint: accentBamboo) {
-                            pet.feed()
-                            syncState()
-                        }
-                        careButton(title: "Give Apple", icon: "apple.logo", tint: accentTerracotta) {
-                            pet.apple()
-                            syncState()
-                        }
-                        careButton(title: "Nap", icon: "moon.zzz.fill", tint: inkSecondary) {
-                            pet.nap()
-                        }
-                        careButton(title: "Dance", icon: "music.note", tint: inkSecondary) {
-                            pet.dance()
-                        }
-                    }
-                    .padding(.top, 2)
-                }
+            switch model.tab {
+            case .overview: overview
+            case .today: today
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 14).fill(cardFill.opacity(0.65)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(borderTone, lineWidth: 1))
-
-            // Quick Games & Toys
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Quick Games & Toys")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(inkPrimary)
-
-                HStack(spacing: 10) {
-                    gameCard(sprite: "run_2", title: "Laser", active: laserActive) {
-                        pet.toggleLaser()
-                        syncState()
-                    }
-                    gameCard(sprite: "peek_2", title: "Butterfly", active: butterflyActive) {
-                        pet.toggleButterfly()
-                        syncState()
-                    }
-                    gameCard(sprite: "tug_1", title: "Tug", active: false) {
-                        pet.startTug()
-                    }
-                    gameCard(sprite: "prop_leaves", title: "Leaves", active: false) {
-                        pet.startLeafGame()
-                    }
-                }
-            }
-
-            // Settings & Behaviors
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Settings & Behaviors")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(inkPrimary)
-
-                VStack(spacing: 0) {
-                    toggleRow(
-                        title: "Notch Island in Fullscreen",
-                        subtitle: "Moves Kiko to the top notch island when apps are fullscreen",
-                        isOn: $notchLounge
-                    ) { val in
-                        pet.notchLounge = val
-                        UserDefaults.standard.set(val, forKey: "kiko.notch")
-                    }
-
-                    Divider().background(borderTone)
-
-                    toggleRow(
-                        title: "Dance to Music",
-                        subtitle: "Rhythmically grooves with floating notes when audio plays",
-                        isOn: $musicDances
-                    ) { val in
-                        pet.musicDances = val
-                        UserDefaults.standard.set(val, forKey: "kiko.music")
-                    }
-
-                    Divider().background(borderTone)
-
-                    toggleRow(
-                        title: "Roam on Windows",
-                        subtitle: "Walks, sits, and peeks along active window edges",
-                        isOn: $windowAdventures
-                    ) { val in
-                        pet.windowAdventures = val
-                        UserDefaults.standard.set(val, forKey: "kiko.windows")
-                        if !val { pet.comeHere() }
-                    }
-
-                    Divider().background(borderTone)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Call Mode (Mic / Camera)")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundColor(inkPrimary)
-                            Text(callBehavior.hint)
-                                .font(.system(size: 11))
-                                .foregroundColor(inkSecondary)
-                        }
-                        Spacer()
-                        Picker("", selection: $callBehavior) {
-                            ForEach(CallBehavior.allCases, id: \.self) { b in
-                                Text(b.title).tag(b)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 205)
-                        .onChange(of: callBehavior) { val in
-                            pet.callBehavior = val
-                            UserDefaults.standard.set(val.rawValue, forKey: "kiko.calls")
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                }
-                .background(RoundedRectangle(cornerRadius: 12).fill(cardFill.opacity(0.55)))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderTone, lineWidth: 1))
-            }
-
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 18)
-        .frame(width: 600, height: 660)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(bgPaper)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(borderTone, lineWidth: 1)
-                )
-        )
-        .onAppear(perform: syncState)
-        .onReceive(timer) { _ in syncState() }
+        .padding(.horizontal, 26)
+        .padding(.top, 30)
+        .padding(.bottom, 22)
+        .frame(width: HomeWindow.size.width, height: HomeWindow.size.height)
+        .kikoWindowBackground()
+        .tint(.kikoTerracotta)
+        .onAppear(perform: sync)
+        .onReceive(timer) { _ in sync() }
     }
 
-    private func syncState() {
-        let s = pet.stats
-        energy = s.energy
-        joy = s.joy
-        fullness = max(0, min(100, 100 - s.hunger))
+    private func sync() {
+        if model.tab == .today { pet.refreshStatsDay() }
+        stats = pet.stats
         isHidden = pet.isHidden
         laserActive = pet.laserRunning
         butterflyActive = pet.butterflyRunning
+        sleeping = pet.mode == .sleep || pet.mode == .branch
+    }
+
+    // MARK: header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Kiko Home").font(KikoTheme.title()).foregroundColor(.kikoInk)
+            statusBadge
+            Spacer()
+            Button(action: onOpenSettings) {
+                Label("Settings", systemImage: "gearshape")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.kikoInk)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: KikoTheme.controlRadius).fill(Color.kikoCard))
+                    .overlay(RoundedRectangle(cornerRadius: KikoTheme.controlRadius).stroke(Color.kikoBorder, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var statusBadge: some View {
         Button(action: {
             isHidden ? pet.show() : pet.hide()
-            syncState()
+            sync()
         }) {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(isHidden ? Color.gray : accentBamboo)
-                    .frame(width: 7, height: 7)
-                Text(isHidden ? "Hidden (Click to Show)" : "Active on Desktop")
+                Circle().fill(isHidden ? Color.kikoInkSoft : Color.kikoBamboo).frame(width: 7, height: 7)
+                Text(isHidden ? "Hidden · show" : "On your desktop")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(isHidden ? inkSecondary : accentBamboo)
+                    .foregroundColor(isHidden ? .kikoInkSoft : .kikoBamboo)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Capsule().fill((isHidden ? Color.gray : accentBamboo).opacity(0.14)))
+            .background(Capsule().fill((isHidden ? Color.kikoInkSoft : Color.kikoBamboo).opacity(0.14)))
         }
         .buttonStyle(.plain)
+        .help(isHidden ? "Bring Kiko back" : "Hide Kiko")
     }
 
-    private func statBar(icon: String, label: String, value: Double, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5))
-                    .foregroundColor(color)
-                Text("\(label): \(Int(value.rounded()))%")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(inkPrimary)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(borderTone.opacity(0.45))
-                    Capsule()
-                        .fill(color)
-                        .frame(width: geo.size.width * CGFloat(max(0, min(100, value)) / 100.0))
+    // MARK: overview
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 20) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    KikoSprite(name: sleeping ? "life_curl" : "wave_2", height: 104)
+                    KikoSprite(name: "prop_stalk", height: 92)
+                }
+                .frame(width: 150)
+
+                VStack(alignment: .leading, spacing: 11) {
+                    KikoMeter(icon: "bolt.fill", label: "Energy", value: stats.energy, color: .kikoTerracotta)
+                    KikoMeter(icon: "sparkles", label: "Joy", value: stats.joy, color: .kikoGold)
+                    KikoMeter(icon: "leaf.fill", label: "Full", value: max(0, min(100, 100 - stats.hunger)), color: .kikoBamboo)
                 }
             }
-            .frame(height: 7)
+            .kikoCard(padding: 16)
+
+            VStack(alignment: .leading, spacing: 8) {
+                KikoSectionTitle(text: "Look after her")
+                HStack(spacing: 8) {
+                    action("Feed bamboo", "leaf.fill", .kikoBamboo) { pet.feed(); sync() }
+                    action("Give an apple", "applelogo", .kikoTerracotta) { pet.apple(); sync() }
+                    action("Nap", "moon.zzz.fill", .kikoInkSoft) { pet.nap() }
+                    action("Dance", "music.note", .kikoGold) { pet.dance() }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                KikoSectionTitle(text: "Play")
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    game("run_2", "Laser pointer", active: laserActive) { pet.toggleLaser(); sync() }
+                    game("peek_2", "Butterfly", active: butterflyActive) { pet.toggleButterfly(); sync() }
+                    game("tug_1", "Tug of war", active: false) { pet.startTug() }
+                    game("prop_leaves", "Catch the leaves", active: false) { pet.startLeafGame() }
+                }
+            }
         }
     }
 
-    private func careButton(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 12))
-                    .foregroundColor(tint)
-                Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(inkPrimary)
-                    .lineLimit(1)
+    private func action(_ title: String, _ icon: String, _ tint: Color, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 15)).foregroundColor(tint)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.kikoInk).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(tint.opacity(0.55), lineWidth: 1))
+            .padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2).fill(Color.kikoRaised))
+            .overlay(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2).stroke(Color.kikoBorder, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func gameCard(sprite: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                HomeSpriteView(name: sprite, height: 22)
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(inkPrimary)
-                    .lineLimit(1)
+    private func game(_ sprite: String, _ title: String, active: Bool, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 10) {
+                KikoSprite(name: sprite, height: 26).frame(width: 34)
+                Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(.kikoInk).lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: active ? "stop.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(active ? accentTerracotta : inkSecondary.opacity(0.75))
+                    .font(.system(size: 15))
+                    .foregroundColor(active ? .kikoTerracotta : .kikoInkSoft)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 10).fill(active ? accentTerracotta.opacity(0.12) : cardFill.opacity(0.65)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? accentTerracotta : borderTone, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2)
+                .fill(active ? Color.kikoTerracotta.opacity(0.12) : Color.kikoCard))
+            .overlay(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2)
+                .stroke(active ? Color.kikoTerracotta : Color.kikoBorder, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>, onChange: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundColor(inkPrimary)
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundColor(inkSecondary)
+    // MARK: today
+
+    private var today: some View {
+        let c = stats.today
+        let rows: [(String, String, String)] = [
+            ("pawprint.fill", "Steps", number(c.steps)),
+            ("macwindow", "Window visits", number(c.windowVisits)),
+            ("arrow.up.to.line", "Bamboo climbs", number(c.climbs)),
+            ("moon.zzz.fill", "Naps", number(c.naps)),
+            ("fork.knife", "Snacks", number(c.snacks)),
+            ("heart.fill", "Pets and strokes", number(c.pets)),
+            ("gamecontroller.fill", "Games", "\(number(c.games)) · won \(number(c.gameWins))"),
+            ("circle.fill", "Laser catches", number(c.laserCatches)),
+            ("ladybug.fill", "Butterflies caught", number(c.butterflyCatches)),
+            ("music.note", "Dances", number(c.dances)),
+            ("video.fill", "Calls", number(c.meetings)),
+            ("clock.fill", "Time together", duration(c.seconds))
+        ]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Self.todayOut.string(from: Date())).font(KikoTheme.section).foregroundColor(.kikoInk)
+                    Text(c.steps + c.games + c.naps + c.snacks + c.pets > 0 ? "Here's her day so far."
+                                                                             : "Nothing yet today. Come and play!")
+                        .font(KikoTheme.caption).foregroundColor(.kikoInkSoft)
+                }
+                Spacer()
+                KikoSprite(name: "desk_sit", height: 46)
             }
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    HStack(spacing: 10) {
+                        Image(systemName: row.0).font(.system(size: 11)).foregroundColor(.kikoTerracotta).frame(width: 18)
+                        Text(row.1).font(KikoTheme.body).foregroundColor(.kikoInk)
+                        Spacer()
+                        Text(row.2).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundColor(.kikoInk)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6.5)
+                    if i < rows.count - 1 { Divider().overlay(Color.kikoBorder.opacity(0.6)).padding(.leading, 42) }
+                }
+            }
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: KikoTheme.cardRadius, style: .continuous).fill(Color.kikoCard))
+            .overlay(RoundedRectangle(cornerRadius: KikoTheme.cardRadius, style: .continuous).stroke(Color.kikoBorder, lineWidth: 1))
+
+            let all = stats.lifetime
+            Text("All time: \(count(all.steps, "step")) · \(count(all.games, "game")) · \(count(all.climbs, "climb")) · since \(dayLabel(stats.firstDay))")
+                .font(KikoTheme.caption).foregroundColor(.kikoInkSoft)
         }
-        .toggleStyle(.switch)
-        .tint(accentTerracotta)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .onChange(of: isOn.wrappedValue, perform: onChange)
     }
-}
 
-private struct HomeSpriteView: View {
-    let name: String
-    let height: CGFloat
+    // MARK: formatting
 
-    var body: some View {
-        let sprite = Sprites.get(name)
-        let width = height * sprite.units.width / max(0.1, sprite.units.height)
-        Image(nsImage: sprite.image)
-            .resizable()
-            .interpolation(.high)
-            .aspectRatio(contentMode: .fit)
-            .frame(width: width, height: height)
+    private static let decimals: NumberFormatter = { let f = NumberFormatter(); f.numberStyle = .decimal; return f }()
+    private static let dayIn: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+    private static let dayOut: DateFormatter = { let f = DateFormatter(); f.dateFormat = "d MMM yyyy"; return f }()
+    private static let todayOut: DateFormatter = { let f = DateFormatter(); f.dateFormat = "EEEE, d MMMM"; return f }()
+
+    private func number(_ n: Int) -> String { Self.decimals.string(from: NSNumber(value: n)) ?? "\(n)" }
+    private func count(_ n: Int, _ word: String) -> String { "\(number(n)) \(word)\(n == 1 ? "" : "s")" }
+
+    private func duration(_ seconds: Double) -> String {
+        let secs = Int(seconds)
+        if secs <= 0 { return "–" }
+        if secs < 60 { return "\(secs)s" }
+        let mins = secs / 60
+        if mins < 60 { return "\(mins)m" }
+        return "\(mins / 60)h \(mins % 60)m"
+    }
+
+    private func dayLabel(_ key: String) -> String {
+        guard let d = Self.dayIn.date(from: key) else { return key.isEmpty ? "today" : key }
+        return Self.dayOut.string(from: d)
     }
 }
