@@ -134,3 +134,7 @@ When nothing is playing, the opened notch card no longer shows stat bars. Instea
 ## Notch wings (17 Dec, night)
 
 The small island no longer stretches or shows play/pause/skip buttons. Live activities show as **wings** either side of the hardware notch (`NotchView.Wing`, `drawWing`), at notch height, 40 pt each side: **music** = album art left, tiny Kiko dancing right (sitting while paused); **timer** = progress ring left, time left right; **upcoming event** = calendar colour dot left, "12m"/"now" right. Priority music > timer > event. Mini Kiko is hidden while wings show. Any click or hover opens the card, which has the full controls.
+
+## Music wing v2 (17 Dec, night)
+
+Music wings: left = poster + song title (truncated to at most half the notch's width; `musicWingWidth`), right mirrors that width so the island stays centred and is Kiko's dance floor: she dance-walks back and forth across it (sine path, facing the way she moves; sits while paused). Warm music sparks (♪ ♫ ✦ ✧) float up from wing Kiko, and from the big Kiko in the open card while music plays (`Spark`, `updateSparks`, `drawSparks`, clipped to the island; off with Reduce motion).

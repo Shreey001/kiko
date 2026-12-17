@@ -445,6 +445,13 @@ private final class NotchView: NSView {
     private var reactionUntil: CFTimeInterval = 0
     // Browsers report tiny "paused" blips while buffering or switching to full screen;
     // a song only counts as paused after 2.5 s, and a paused song stays shown for 10 min.
+    // Music sparks (notes and sparkles) around dancing Kiko, in the wing and in the card.
+    private struct Spark { var p: CGPoint; var v: CGVector; var life: Double; let maxLife: Double; let glyph: String; let color: NSColor; let size: CGFloat }
+    private var sparks: [Spark] = []
+    private var nextSparkAt: CFTimeInterval = 0
+    private var wingKikoPoint: CGPoint?        // where wing Kiko is, set while drawing
+    private var bigKikoRect: NSRect?           // where card Kiko is, set while drawing
+    private var titleWidthCache: (String, CGFloat) = ("", 0)
     private var songLastPlaying: CFTimeInterval = -1000
     private var songPlayingState = false
 
@@ -553,6 +560,7 @@ private final class NotchView: NSView {
         velW = 0; velH = 0
         collapseBlend = 0
         hoverSince = nil; hoverLeftSince = nil; hoverOpened = false
+        sparks = []; nextSparkAt = 0; wingKikoPoint = nil; bigKikoRect = nil
         songLastPlaying = -1000          // `time` restarts at 0 after a reset
         songPlayingState = false
         needsDisplay = true
@@ -633,15 +641,30 @@ private final class NotchView: NSView {
     }
 
     private static let wingWidth: CGFloat = 40
+    private static let titleFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+
+    /// Poster + song name (up to half the notch's width) on the left; the right wing
+    /// mirrors it, so the island stays centred, and becomes Kiko's dance floor.
+    private func musicWingWidth(notchWidth: CGFloat, height: CGFloat) -> CGFloat {
+        let title = track?.title ?? ""
+        if titleWidthCache.0 != title {
+            titleWidthCache = (title, (title as NSString).size(withAttributes: [.font: Self.titleFont]).width)
+        }
+        let art = min(22, height - 8)
+        let text = min(titleWidthCache.1, notchWidth * 0.5)
+        return max(70, 10 + art + 7 + text + 10)
+    }
 
     /// Where the island wants to be; springs chase this every frame.
     private func targetSize() -> CGSize {
         if panelOpen { return CGSize(width: 470, height: 178) }
         if message != nil { return CGSize(width: 384, height: 118) }
-        if wing != nil {
+        if let w = wing {
             let base = hardwareNotch?.width ?? 150
             let h = max(hardwareNotch?.height ?? 30, 30)
-            return CGSize(width: base + Self.wingWidth * 2 + 6 * smooth(wake), height: h + 2 * smooth(wake))
+            var side = Self.wingWidth
+            if case .music = w { side = musicWingWidth(notchWidth: base, height: h) }
+            return CGSize(width: base + side * 2 + 6 * smooth(wake), height: h + 2 * smooth(wake))
         }
         if collapsedIdle && !liveActivity && time > reactionUntil {
             if let n = hardwareNotch { return n }
@@ -919,6 +942,7 @@ private final class NotchView: NSView {
         if abs(tuckTarget - tucked) < 0.002 { tucked = tuckTarget }
 
         syncSongState()
+        updateSparks(dt)
         updateMini(dt)
 
         let goal = targetSize()
@@ -1287,6 +1311,7 @@ private final class NotchView: NSView {
         if panelOpen {
             drawPanel(in: island, alpha: min(1, max(0, (e - 0.35) / 0.55)))
         }
+        drawSparks(in: island)
     }
 
     private func smooth(_ t: CGFloat) -> CGFloat {
@@ -1822,6 +1847,7 @@ private final class NotchView: NSView {
         NSGraphicsContext.current?.imageInterpolation = .high
         sprite.image.draw(in: bigRect, from: .zero, operation: .sourceOver, fraction: alpha)
         NSGraphicsContext.restoreGraphicsState()
+        bigKikoRect = bigRect
 
         // Divider between Kiko and her stats.
         let dividerX = island.minX + 150
@@ -2044,17 +2070,46 @@ private final class NotchView: NSView {
 
         switch w {
         case .music:
-            drawArtwork(track?.artwork, in: NSRect(x: leftC.x - side / 2, y: leftC.y - side / 2, width: side, height: side),
-                        radius: 6, alpha: alpha)
-            // Tiny Kiko dancing while it plays, sitting still while it's paused.
+            // Left wing: poster, then the song name cut to fit.
+            let art = NSRect(x: island.minX + 10, y: island.midY - side / 2, width: side, height: side)
+            drawArtwork(track?.artwork, in: art, radius: 6, alpha: alpha)
+            let textX = art.maxX + 7
+            let textW = max(0, island.minX + wingW - 8 - textX)
+            if textW > 12, let title = track?.title {
+                let para = NSMutableParagraphStyle()
+                para.lineBreakMode = .byTruncatingTail
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: Self.titleFont, .foregroundColor: NSColor(calibratedWhite: 0.95, alpha: alpha), .paragraphStyle: para]
+                let th = (title as NSString).size(withAttributes: attrs).height
+                (title as NSString).draw(in: NSRect(x: textX, y: island.midY - th / 2, width: textW, height: th), withAttributes: attrs)
+            }
+
+            // Right wing: Kiko dances her way back and forth across it (sits while paused).
+            let floorMin = island.maxX - wingW + 6, floorMax = island.maxX - 8
             let sprite: Sprite = music ? danceFrames[Int(time * 1.55 * paceNow) % 4] : (isBlinking() ? sitBlink : sit)
             let h = island.height - 5
             let wpx = h * sprite.units.width / max(0.1, sprite.units.height)
+            var x = (floorMin + floorMax) / 2
+            var faceLeft = false
+            if music, floorMax - floorMin > wpx + 4 {
+                let span = (floorMax - floorMin - wpx) / 2
+                let phase = time * 0.55 * paceNow
+                x += CGFloat(sin(phase)) * span
+                faceLeft = cos(phase) < 0          // facing the way she's travelling
+            }
+            let r = NSRect(x: x - wpx / 2, y: island.minY + 2, width: wpx, height: h)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current?.imageInterpolation = .high
-            sprite.image.draw(in: NSRect(x: rightC.x - wpx / 2, y: island.minY + 2, width: wpx, height: h),
-                              from: .zero, operation: .sourceOver, fraction: alpha)
+            if faceLeft {
+                let t = NSAffineTransform()
+                t.translateX(by: r.midX, yBy: 0)
+                t.scaleX(by: -1, yBy: 1)
+                t.translateX(by: -r.midX, yBy: 0)
+                t.concat()
+            }
+            sprite.image.draw(in: r, from: .zero, operation: .sourceOver, fraction: alpha)
             NSGraphicsContext.restoreGraphicsState()
+            wingKikoPoint = music ? NSPoint(x: r.midX, y: r.maxY - 4) : nil
         case .timer:
             guard let f = focusProvider?() else { return }
             let r: CGFloat = side / 2 - 1
@@ -2081,6 +2136,50 @@ private final class NotchView: NSView {
             }
             drawWingText(mins <= 0 ? "now" : (mins >= 60 ? "\(mins / 60)h" : "\(mins)m"), at: rightC, dim: false, alpha: alpha)
         }
+    }
+
+    private func updateSparks(_ dt: CFTimeInterval) {
+        for i in sparks.indices {
+            sparks[i].life -= dt
+            sparks[i].p.x += sparks[i].v.dx * CGFloat(dt)
+            sparks[i].p.y += sparks[i].v.dy * CGFloat(dt)
+        }
+        sparks.removeAll { $0.life <= 0 }
+        guard music, !KikoMovement.reduceMotion, time >= nextSparkAt else { return }
+        let inCard = panelOpen && expanded > 0.5
+        let from: CGPoint?
+        if inCard, let r = bigKikoRect {
+            from = CGPoint(x: r.midX + .random(in: -r.width * 0.5...r.width * 0.5), y: r.minY + r.height * .random(in: 0.45...0.9))
+        } else if !inCard, case .music? = wing, let p = wingKikoPoint {
+            from = CGPoint(x: p.x + .random(in: -6...6), y: p.y - 6)
+        } else {
+            from = nil
+        }
+        guard let start = from else { return }
+        nextSparkAt = time + (inCard ? 0.16 : 0.32) / paceNow
+        let warm: [NSColor] = [NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: 1),
+                               NSColor(calibratedRed: 1, green: 0.82, blue: 0.4, alpha: 1),
+                               NSColor(calibratedRed: 1, green: 0.55, blue: 0.7, alpha: 1)]
+        let glyph = ["♪", "♫", "✦", "♪", "✧"].randomElement()!
+        let big = inCard ? CGFloat.random(in: 11...16) : CGFloat.random(in: 8...10)
+        let life = inCard ? Double.random(in: 1.2...1.8) : Double.random(in: 0.7...1.0)
+        sparks.append(Spark(p: start, v: CGVector(dx: .random(in: -10...10), dy: inCard ? .random(in: 22...38) : .random(in: 14...22)),
+                            life: life, maxLife: life, glyph: glyph, color: warm.randomElement()!, size: big))
+        if sparks.count > 40 { sparks.removeFirst(sparks.count - 40) }
+    }
+
+    private func drawSparks(in island: NSRect) {
+        guard !sparks.isEmpty else { return }
+        NSGraphicsContext.saveGraphicsState()
+        islandPath(island).addClip()
+        for s in sparks {
+            let k = s.life / s.maxLife
+            let a = CGFloat(min(1, k * 2.2) * min(1, (1 - k) * 6))        // quick fade in, slow fade out
+            (s.glyph as NSString).draw(at: s.p, withAttributes: [
+                .font: NSFont.systemFont(ofSize: s.size, weight: .bold),
+                .foregroundColor: s.color.withAlphaComponent(a)])
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func drawWingText(_ text: String, at c: NSPoint, dim: Bool, alpha: CGFloat) {
