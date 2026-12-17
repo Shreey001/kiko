@@ -167,7 +167,6 @@ private struct BehaviourTab: View {
     @State private var stay: Bool
     @State private var windows: Bool
     @State private var music: Bool
-    @State private var calls: CallBehavior
 
     init(pet: Pet) {
         self.pet = pet
@@ -175,7 +174,6 @@ private struct BehaviourTab: View {
         _stay = State(initialValue: pet.stayIdle)
         _windows = State(initialValue: pet.windowAdventures)
         _music = State(initialValue: pet.musicDances)
-        _calls = State(initialValue: pet.callBehavior)
     }
 
     var body: some View {
@@ -194,19 +192,11 @@ private struct BehaviourTab: View {
                 }
                 .onChange(of: windows) { KikoPrefs.setWindows(pet, $0) }
             }
-            Section("Music and calls") {
+            Section("Music") {
                 Toggle(isOn: $music) {
                     RowLabel(title: "Dance when music plays", hint: "Grooves along with little floating notes.")
                 }
                 .onChange(of: music) { KikoPrefs.setMusic(pet, $0) }
-                Picker(selection: $calls) {
-                    ForEach(CallBehavior.allCases, id: \.self) { b in
-                        Text(b.title.replacingOccurrences(of: " 🤫", with: "")).tag(b)
-                    }
-                } label: {
-                    RowLabel(title: "During calls", hint: calls.hint)
-                }
-                .onChange(of: calls) { KikoPrefs.setCalls(pet, $0) }
             }
         }
         .formStyle(.grouped)

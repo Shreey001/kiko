@@ -440,8 +440,6 @@ final class Pet {
         // making noise at launch, so an always-open audio device (or a virtual
         // meeting app) doesn't keep her dancing or hiding forever.
         ignoredOutput = MediaUse.outputUsers()
-        ignoredInput = MediaUse.inputUsers()
-        cameraBaseline = MediaUse.cameraRunning()
         let m = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.checkMedia() }
         RunLoop.main.add(m, forMode: .common)
         mediaTimer = m
@@ -1424,43 +1422,6 @@ final class Pet {
             endDance(say: nil)
         }
 
-        if callBehavior != .off {
-            var micUsers = MediaUse.inputUsers()
-            // While a song plays, its own app and Apple's web engine (which some players and
-            // browsers use for audio) may open the mic alongside the speakers. That isn't a call.
-            let song = nowPlaying.track
-            if song.playing && song.hasSong {
-                let base = NSRunningApplication.runningApplications(withBundleIdentifier: song.bundleID)
-                    .first?.bundleURL?.path
-                micUsers = micUsers.filter { pid in
-                    guard let path = MediaUse.path(of: pid) else { return true }
-                    if let base = base, path.hasPrefix(base) { return false }
-                    return !path.contains("com.apple.WebKit.GPU")
-                }
-            }
-            ignoredInput.formIntersection(micUsers)
-            let mic = !micUsers.subtracting(ignoredInput).isEmpty
-            let camera = MediaUse.cameraRunning()
-            if !camera { cameraBaseline = false }          // if it was on at launch, notice the next time
-            let inCall = testMeeting || mic || (camera && !cameraBaseline)
-
-            if inCall {
-                callEndSince = nil
-                if callSince == nil { callSince = now }
-                if !meeting, let since = callSince, now.timeIntervalSince(since) >= 1.2 {
-                    enterMeeting()
-                }
-            } else {
-                callSince = nil
-                if meeting {
-                    if callEndSince == nil { callEndSince = now }
-                    if let since = callEndSince, now.timeIntervalSince(since) >= 2.5 { endMeeting() }
-                } else {
-                    callEndSince = nil
-                }
-            }
-        }
-
         // Mini Kiko in the notch follows the same music and call state.
         // When calls are set to "ignore", the notch stays playful.
         notch.setAmbient(music: playing, meeting: meeting, behavior: callBehavior)
@@ -1496,7 +1457,6 @@ final class Pet {
     private func enterMeeting() {
         guard !meeting else { return }
         meeting = true
-        NowPlaying.log("call started: mic in use by \(MediaUse.names(MediaUse.inputUsers().subtracting(ignoredInput))), camera \(MediaUse.cameraRunning() ? "on" : "off")")
         stats.bump(\.meetings)
         if dancing { endDance(say: nil) }
 
@@ -1726,16 +1686,6 @@ final class Pet {
 
     func test(_ id: String) {
         switch id {
-        case "call.on":
-            testMeeting = true
-            callSince = Date().addingTimeInterval(-2)
-            checkMedia()
-            return
-        case "call.off":
-            testMeeting = false
-            callEndSince = Date().addingTimeInterval(-3)
-            checkMedia()
-            return
         case "media.dance":
             dance()
             return

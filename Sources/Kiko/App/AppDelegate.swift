@@ -252,7 +252,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var moodWord: String {
         let s = pet.stats
         if pet.tooTired { return "Out of energy" }
-        if pet.meeting { return "Quiet, you're on a call" }
         if pet.mode == .dance { return "Dancing" }
         if pet.laserRunning { return "Chasing the laser" }
         if pet.butterflyRunning { return "Chasing a butterfly" }
@@ -295,8 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               ("Laugh 😆", "reaction.laugh"), ("Grumpy 😤", "reaction.grumpy"),
                               ("Sleepy 😴", "reaction.sleepy"), ("Typing ⌨️ (simulated)", "typing.demo")])
         section("GAMES", [("Hide and seek", "game.hide"), ("Catch the leaves", "game.leaves"), ("Tug of war", "game.tug")])
-        section("MUSIC & CALLS", [("Dance to music", "media.dance"), ("Stop dancing", "media.dance.stop"),
-                                   ("A call starts", "call.on"), ("A call ends", "call.off")])
+        section("MUSIC", [("Dance to music", "media.dance"), ("Stop dancing", "media.dance.stop")])
         section("LASER POINTER", [("Start the laser toy", "laser.start"), ("Stop the laser toy", "laser.stop")])
         section("BUTTERFLY", [("Release a butterfly", "butterfly.start"), ("Shoo the butterfly away", "butterfly.stop")])
         section("FULLSCREEN NOTCH", [("Now Playing status", "notch.nowplaying"), ("Peek from the notch", "notch.show"), ("Fold the notch away", "notch.hide"),

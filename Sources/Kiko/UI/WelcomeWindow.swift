@@ -73,7 +73,6 @@ private struct WelcomeOnboardingView: View {
     let onComplete: () -> Void
 
     @State private var step = 0
-    @State private var callBehavior: CallBehavior
     @State private var launchAtLogin: Bool
     @State private var copiedHooks = false
 
@@ -90,7 +89,6 @@ private struct WelcomeOnboardingView: View {
     init(pet: Pet, onComplete: @escaping () -> Void) {
         self.pet = pet
         self.onComplete = onComplete
-        _callBehavior = State(initialValue: pet.callBehavior)
         if #available(macOS 13.0, *) {
             _launchAtLogin = State(initialValue: SMAppService.mainApp.status == .enabled)
         } else {
@@ -173,9 +171,6 @@ private struct WelcomeOnboardingView: View {
     }
 
     private func advance() {
-        // Persist the call-behavior pick as the user moves through the tour.
-        pet.callBehavior = callBehavior
-        UserDefaults.standard.set(callBehavior.rawValue, forKey: "kiko.calls")
         if step < totalSteps - 1 {
             step += 1
         } else {
@@ -274,34 +269,9 @@ private struct WelcomeOnboardingView: View {
     private var stepEtiquetteAndAgents: some View {
         VStack(spacing: 12) {
             header(
-                title: "Smart Etiquette & Agent Alerts 🎋",
-                subtitle: "No camera or mic permissions needed—ever."
+                title: "Agent Alerts 🎋",
+                subtitle: "Kiko tells you when your AI tools finish or need you."
             )
-
-            // Call Behavior Card
-            HStack(spacing: 14) {
-                KikoSprite(name: "desk_sit", height: 58)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("When in calls / meetings:")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(inkPrimary)
-
-                    Picker("", selection: $callBehavior) {
-                        ForEach(CallBehavior.allCases, id: \.self) { behavior in
-                            Text(behavior.title).tag(behavior)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-
-                    Text(callBehavior.hint)
-                        .font(.system(size: 11))
-                        .foregroundColor(inkSecondary)
-                }
-            }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(cardFill.opacity(0.65)))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderTone, lineWidth: 1))
 
             // Agent Inbox Card
             HStack(spacing: 14) {

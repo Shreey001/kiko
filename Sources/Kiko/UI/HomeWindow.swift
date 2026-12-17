@@ -251,7 +251,6 @@ private struct KikoHomeView: View {
             ("laser", "Laser catches", number(c.laserCatches)),
             ("butterfly", "Butterflies caught", number(c.butterflyCatches)),
             ("dance", "Dances", number(c.dances)),
-            ("calls", "Calls", number(c.meetings)),
             ("time", "Time together", duration(c.seconds))
         ]
         let hasToday = c.steps + c.games + c.naps + c.snacks + c.pets > 0

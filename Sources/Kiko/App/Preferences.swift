@@ -18,7 +18,7 @@ enum KikoPrefs {
         pet.musicDances = d.object(forKey: "kiko.music") as? Bool ?? true
         pet.snowEnabled = d.object(forKey: "kiko.snow") as? Bool ?? false
         pet.notchLounge = KikoNotch.mode != .off
-        pet.callBehavior = CallBehavior(rawValue: d.string(forKey: "kiko.calls") ?? "") ?? .quiet
+        pet.callBehavior = .off          // call and mic detection was removed
     }
 
     static var savedSize: CGFloat {

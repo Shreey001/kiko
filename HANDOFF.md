@@ -122,3 +122,7 @@ Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/
 - **Card bottom row:** Apple / Bamboo feed buttons + **5m / 15m / 25m timer chips** (`NotchBar.startTimer(minutes:)`; the focus ring shows any running timer).
 - **Calendar** (`KikoCalendar`, EventKit, adapted from boring.notch): next timed event within 12 h, refreshed each minute and on store changes; chip in the small island when ≤30 min away ("Standup · 12m" with the calendar's colour dot); heads-up 5 min before (notch post, or desktop Kiko delivers it if the notch isn't showing). Card note line shows the next event.
 - **System alerts** (`SystemEvents`): IOBluetooth connect/disconnect (headphones → Kiko dances), NWPathMonitor offline/online; power: charging, low battery, fully charged. `Pet.systemNotice` posts to the notch with a mini reaction (`NotchBar.react`: hop / wave / startled / dance) or, if the notch isn't showing, desktop Kiko says it.
+
+## Call / mic detection removed (17 Dec, night)
+
+At the user's request, Kiko no longer watches the microphone or camera at all: the detection block in `Pet.checkMedia` is gone, `callBehavior` is always `.off` (`KikoPrefs.load`), and the "During calls" setting, the welcome guide's call card, the Today tab's Calls row and the test lab call buttons are removed. (It had been triggering falsely: web-engine music players open the mic alongside the speakers.) `meeting` stays false; the old meeting code paths are dormant. Now Playing diagnostics still log to `~/.kiko/nowplaying.log`.
