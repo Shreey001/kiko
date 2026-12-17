@@ -4,7 +4,7 @@ import SwiftUI
 /// "Kiko Home": Kiko's main window. Overview has her needs, care and games;
 /// Today has everything she has done today (what used to be the "Kiko's day" card).
 final class HomeWindow: NSPanel {
-    static let size = NSSize(width: 580, height: 600)
+    static let size = NSSize(width: 580, height: 650)
     private let model: HomeModel
 
     init(pet: Pet, onOpenSettings: @escaping () -> Void) {
@@ -101,6 +101,13 @@ private struct KikoHomeView: View {
         .padding(.top, 30)
         .padding(.bottom, 22)
         .frame(width: HomeWindow.size.width, height: HomeWindow.size.height)
+        .background(alignment: .bottom) {
+            // A strip of grass and bamboo shoots along the bottom edge.
+            KikoDecor(name: "decor_grass", width: HomeWindow.size.width - 36)
+                .opacity(0.9)
+                .padding(.bottom, 6)
+                .allowsHitTesting(false)
+        }
         .kikoWindowBackground()
         .tint(.kikoTerracotta)
         .onAppear(perform: sync)
@@ -160,11 +167,8 @@ private struct KikoHomeView: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 20) {
-                HStack(alignment: .bottom, spacing: 4) {
-                    KikoSprite(name: sleeping ? "life_curl" : "wave_2", height: 104)
-                    KikoSprite(name: "prop_stalk", height: 92)
-                }
-                .frame(width: 150)
+                KikoArt(name: sleeping ? "scene_sleep" : "scene_sit", size: 136, fallback: "pawprint.fill")
+                    .frame(width: 150)
 
                 VStack(alignment: .leading, spacing: 11) {
                     KikoMeter(icon: "bolt.fill", label: "Energy", value: stats.energy, color: .kikoTerracotta)
@@ -177,33 +181,33 @@ private struct KikoHomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 KikoSectionTitle(text: "Look after her")
                 HStack(spacing: 8) {
-                    action("Feed bamboo", "leaf.fill", .kikoBamboo) { pet.feed(); sync() }
-                    action("Give an apple", "applelogo", .kikoTerracotta) { pet.apple(); sync() }
-                    action("Nap", "moon.zzz.fill", .kikoInkSoft) { pet.nap() }
-                    action("Dance", "music.note", .kikoGold) { pet.dance() }
+                    action("Feed bamboo", "feed", "leaf.fill") { pet.feed(); sync() }
+                    action("Give an apple", "apple", "applelogo") { pet.apple(); sync() }
+                    action("Nap", "nap", "moon.zzz.fill") { pet.nap() }
+                    action("Dance", "dance", "music.note") { pet.dance() }
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 KikoSectionTitle(text: "Play")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    game("run_2", "Laser pointer", active: laserActive) { pet.toggleLaser(); sync() }
-                    game("peek_2", "Butterfly", active: butterflyActive) { pet.toggleButterfly(); sync() }
-                    game("tug_1", "Tug of war", active: false) { pet.startTug() }
-                    game("prop_leaves", "Catch the leaves", active: false) { pet.startLeafGame() }
+                HStack(spacing: 10) {
+                    game("card_laser", "Laser", active: laserActive) { pet.toggleLaser(); sync() }
+                    game("card_butterfly", "Butterfly", active: butterflyActive) { pet.toggleButterfly(); sync() }
+                    game("card_tug", "Tug of war", active: false) { pet.startTug() }
+                    game("card_leaves", "Leaves", active: false) { pet.startLeafGame() }
                 }
             }
         }
     }
 
-    private func action(_ title: String, _ icon: String, _ tint: Color, _ run: @escaping () -> Void) -> some View {
+    private func action(_ title: String, _ art: String, _ fallback: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 15)).foregroundColor(tint)
+            VStack(spacing: 6) {
+                KikoArt(name: "icon_" + art, size: 30, fallback: fallback)
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.kikoInk).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
+            .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2).fill(Color.kikoRaised))
             .overlay(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2).stroke(Color.kikoBorder, lineWidth: 1))
             .contentShape(Rectangle())
@@ -211,25 +215,34 @@ private struct KikoHomeView: View {
         .buttonStyle(.plain)
     }
 
-    private func game(_ sprite: String, _ title: String, active: Bool, _ run: @escaping () -> Void) -> some View {
+    /// A painted game card; a running toy gets a terracotta ring and a stop badge.
+    private func game(_ card: String, _ title: String, active: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            HStack(spacing: 10) {
-                KikoSprite(name: sprite, height: 26).frame(width: 34)
-                Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(.kikoInk).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: active ? "stop.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 15))
-                    .foregroundColor(active ? .kikoTerracotta : .kikoInkSoft)
+            VStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    KikoArt(name: card, size: 112, fallback: "gamecontroller.fill")
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(active ? Color.kikoTerracotta : Color.kikoBorder, lineWidth: active ? 2.5 : 1))
+                    if active {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Circle().fill(Color.kikoTerracotta))
+                            .padding(6)
+                    }
+                }
+                Text(active ? "\(title) · on" : title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(active ? .kikoTerracotta : .kikoInk)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2)
-                .fill(active ? Color.kikoTerracotta.opacity(0.12) : Color.kikoCard))
-            .overlay(RoundedRectangle(cornerRadius: KikoTheme.controlRadius + 2)
-                .stroke(active ? Color.kikoTerracotta : Color.kikoBorder, lineWidth: 1))
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(active ? "Stop" : "Play")
     }
 
     // MARK: today
@@ -237,41 +250,42 @@ private struct KikoHomeView: View {
     private var today: some View {
         let c = stats.today
         let rows: [(String, String, String)] = [
-            ("pawprint.fill", "Steps", number(c.steps)),
-            ("macwindow", "Window visits", number(c.windowVisits)),
-            ("arrow.up.to.line", "Bamboo climbs", number(c.climbs)),
-            ("moon.zzz.fill", "Naps", number(c.naps)),
-            ("fork.knife", "Snacks", number(c.snacks)),
-            ("heart.fill", "Pets and strokes", number(c.pets)),
-            ("gamecontroller.fill", "Games", "\(number(c.games)) · won \(number(c.gameWins))"),
-            ("circle.fill", "Laser catches", number(c.laserCatches)),
-            ("ladybug.fill", "Butterflies caught", number(c.butterflyCatches)),
-            ("music.note", "Dances", number(c.dances)),
-            ("video.fill", "Calls", number(c.meetings)),
-            ("clock.fill", "Time together", duration(c.seconds))
+            ("steps", "Steps", number(c.steps)),
+            ("window", "Window visits", number(c.windowVisits)),
+            ("climb", "Bamboo climbs", number(c.climbs)),
+            ("nap", "Naps", number(c.naps)),
+            ("snacks", "Snacks", number(c.snacks)),
+            ("pets", "Pets and strokes", number(c.pets)),
+            ("play", "Games", "\(number(c.games)) · won \(number(c.gameWins))"),
+            ("laser", "Laser catches", number(c.laserCatches)),
+            ("butterfly", "Butterflies caught", number(c.butterflyCatches)),
+            ("dance", "Dances", number(c.dances)),
+            ("calls", "Calls", number(c.meetings)),
+            ("time", "Time together", duration(c.seconds))
         ]
+        let hasToday = c.steps + c.games + c.naps + c.snacks + c.pets > 0
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Self.todayOut.string(from: Date())).font(KikoTheme.section).foregroundColor(.kikoInk)
-                    Text(c.steps + c.games + c.naps + c.snacks + c.pets > 0 ? "Here's her day so far."
+                    Text(hasToday ? "Here's her day so far."
                                                                              : "Nothing yet today. Come and play!")
                         .font(KikoTheme.caption).foregroundColor(.kikoInkSoft)
                 }
                 Spacer()
-                KikoSprite(name: "desk_sit", height: 46)
+                KikoArt(name: hasToday ? "scene_apple" : "scene_sleep", size: 54, fallback: "pawprint.fill")
             }
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     HStack(spacing: 10) {
-                        Image(systemName: row.0).font(.system(size: 11)).foregroundColor(.kikoTerracotta).frame(width: 18)
+                        KikoArt(name: "icon_" + row.0, size: 20, fallback: "circle.fill")
                         Text(row.1).font(KikoTheme.body).foregroundColor(.kikoInk)
                         Spacer()
                         Text(row.2).font(.system(size: 12.5, weight: .semibold).monospacedDigit()).foregroundColor(.kikoInk)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 6.5)
-                    if i < rows.count - 1 { Divider().overlay(Color.kikoBorder.opacity(0.6)).padding(.leading, 42) }
+                    .padding(.vertical, 4.5)
+                    if i < rows.count - 1 { Divider().overlay(Color.kikoBorder.opacity(0.6)).padding(.leading, 44) }
                 }
             }
             .padding(.vertical, 4)

@@ -116,6 +116,16 @@ enum Sprites {
         return s
     }
 
+    private static var pictures: [String: NSImage] = [:]
+
+    /// A plain picture from Sprites/Art (icons, scenes, game cards, bamboo decorations), or nil if it isn't there.
+    static func picture(_ name: String) -> NSImage? {
+        if let p = pictures[name] { return p }
+        guard let u = url(name, "png"), let img = NSImage(contentsOf: u) else { return nil }
+        pictures[name] = img
+        return img
+    }
+
     static let walk = (1...6).map { "walk_\($0)" }
     static let run = (1...4).map { "run_\($0)" }
     static let climb = (1...4).map { "climb_\($0)" }

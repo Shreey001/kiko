@@ -5,7 +5,7 @@ import SwiftUI
 /// Everything that used to live in the long Settings submenu is here.
 final class SettingsWindow: NSWindow {
     init(pet: Pet, onShowWelcome: @escaping () -> Void) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 430),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 470),
                    styleMask: [.titled, .closable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Kiko Settings"
@@ -24,23 +24,64 @@ final class SettingsWindow: NSWindow {
     }
 }
 
+private enum SettingsTab: String, CaseIterable {
+    case general = "General", behaviour = "Behaviour", effects = "Effects", alerts = "Agent alerts"
+
+    var art: String {
+        switch self {
+        case .general: return "icon_settings"
+        case .behaviour: return "icon_steps"
+        case .effects: return "icon_effects"
+        case .alerts: return "icon_alerts"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .behaviour: return "pawprint"
+        case .effects: return "sparkles"
+        case .alerts: return "bell.badge"
+        }
+    }
+}
+
 private struct KikoSettingsView: View {
     let pet: Pet
     let onShowWelcome: () -> Void
+    @State private var tab: SettingsTab = .general
 
     var body: some View {
-        TabView {
-            GeneralTab(pet: pet, onShowWelcome: onShowWelcome)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            BehaviourTab(pet: pet)
-                .tabItem { Label("Behaviour", systemImage: "pawprint") }
-            EffectsTab(pet: pet)
-                .tabItem { Label("Effects", systemImage: "sparkles") }
-            AlertsTab(pet: pet)
-                .tabItem { Label("Agent alerts", systemImage: "bell.badge") }
+        VStack(spacing: 0) {
+            // A toolbar of painted icons, like classic Mac preferences.
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases, id: \.self) { t in
+                    Button { tab = t } label: {
+                        VStack(spacing: 4) {
+                            KikoArt(name: t.art, size: 30, fallback: t.symbol)
+                            Text(t.rawValue).font(.system(size: 11, weight: tab == t ? .semibold : .regular))
+                                .foregroundColor(tab == t ? .primary : .secondary)
+                        }
+                        .frame(width: 92, height: 58)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Color.primary.opacity(0.08) : .clear))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 8)
+            Divider()
+            Group {
+                switch tab {
+                case .general: GeneralTab(pet: pet, onShowWelcome: onShowWelcome)
+                case .behaviour: BehaviourTab(pet: pet)
+                case .effects: EffectsTab(pet: pet)
+                case .alerts: AlertsTab(pet: pet)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.top, 8)
-        .frame(width: 520, height: 430)
+        .frame(width: 520, height: 470)
         .tint(.kikoTerracotta)
     }
 }

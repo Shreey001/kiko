@@ -194,11 +194,7 @@ private struct WelcomeOnboardingView: View {
 
     private var stepWelcome: some View {
         VStack(spacing: 14) {
-            HStack(alignment: .bottom, spacing: 6) {
-                KikoSprite(name: "wave_2", height: 112)
-                KikoSprite(name: "prop_stalk", height: 96)
-                KikoSprite(name: "prop_apple", height: 32)
-            }
+            KikoArt(name: "scene_wave", size: 150, fallback: "pawprint.fill")
 
             Text("Welcome to Kiko 🎋")
                 .font(.system(size: 26, weight: .bold))
@@ -353,10 +349,7 @@ private struct WelcomeOnboardingView: View {
                 subtitle: "Look for the 🍃 leaf in your top menu bar anytime."
             )
 
-            HStack(alignment: .bottom, spacing: 6) {
-                KikoSprite(name: "mood_charged", height: 96)
-                KikoSprite(name: "prop_stalk", height: 86)
-            }
+            KikoArt(name: "scene_apple", size: 130, fallback: "pawprint.fill")
 
             VStack(spacing: 0) {
                 Toggle(isOn: $launchAtLogin) {

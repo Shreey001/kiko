@@ -133,3 +133,48 @@ struct KikoMeter: View {
         }
     }
 }
+
+/// A painted picture from Sprites/Art (an icon, a Kiko scene, a game card, bamboo),
+/// with a plain SF Symbol as a stand-in if the picture is missing.
+struct KikoArt: View {
+    let name: String
+    var size: CGFloat = 20
+    var fallback: String = "leaf.fill"
+
+    var body: some View {
+        if let img = Sprites.picture(name) {
+            Image(nsImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: fallback).font(.system(size: size * 0.7)).foregroundColor(.kikoTerracotta)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+extension KikoTheme {
+    /// A painted icon sized for menus (18 pt), falling back to an SF Symbol.
+    static func menuIcon(_ art: String, fallback: String) -> NSImage? {
+        if let src = Sprites.picture("icon_" + art) {
+            let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+                src.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
+                return true
+            }
+            return img
+        }
+        return NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
+    }
+}
+
+/// A bamboo decoration from Sprites/Art, stretched to a width at its own proportions. Draws nothing if missing.
+struct KikoDecor: View {
+    let name: String
+    let width: CGFloat
+
+    var body: some View {
+        if let img = Sprites.picture(name) {
+            Image(nsImage: img).resizable().interpolation(.high)
+                .frame(width: width, height: width * img.size.height / max(1, img.size.width))
+        }
+    }
+}

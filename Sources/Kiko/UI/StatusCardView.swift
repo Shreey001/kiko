@@ -8,6 +8,7 @@ final class StatusCardView: NSView {
     private let joy: Double
     private let energy: Double
     private let battery: String?
+    private let picture: NSImage?
 
     init(pet: Pet, mood: String) {
         let s = pet.stats
@@ -16,8 +17,10 @@ final class StatusCardView: NSView {
         joy = max(0, min(100, s.joy))
         energy = max(0, min(100, s.energy))
         let p = pet.power
+        let asleep = pet.mode == .sleep || pet.mode == .branch
+        picture = Sprites.picture(asleep ? "scene_sleep" : (pet.tooTired ? "scene_apple" : "scene_sit"))
         battery = p.hasBattery ? (p.charging ? "Charging · \(p.percent)%" : "Battery · \(p.percent)%") : nil
-        super.init(frame: NSRect(x: 0, y: 0, width: 264, height: battery == nil ? 62 : 78))
+        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: battery == nil ? 66 : 80))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -29,9 +32,20 @@ final class StatusCardView: NSView {
         NSColor.labelColor.withAlphaComponent(0.05).setFill()
         bg.fill()
 
-        // Name on the left, mood on the right.
+        // Kiko's picture on the left; everything else sits to its right.
+        var left = inset + 4
+        if let pic = picture {
+            let side = box.height - 10
+            let scale = min(side / max(1, pic.size.width), side / max(1, pic.size.height))
+            let w = pic.size.width * scale, h = pic.size.height * scale
+            let r = NSRect(x: box.minX + 6 + (side - w) / 2, y: box.minY + 5 + (side - h) / 2, width: w, height: h)
+            pic.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
+            left = box.minX + 6 + side + 8
+        }
+
+        // Name, then mood on the right.
         let top = bounds.maxY - 28
-        draw("Kiko", at: NSPoint(x: inset + 4, y: top), font: .systemFont(ofSize: 13, weight: .bold), color: .labelColor)
+        draw("Kiko", at: NSPoint(x: left, y: top), font: .systemFont(ofSize: 13, weight: .bold), color: .labelColor)
         let moodAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
                                                         .foregroundColor: KikoTheme.terracotta]
         let mw = (mood as NSString).size(withAttributes: moodAttrs).width
@@ -42,8 +56,7 @@ final class StatusCardView: NSView {
                                                  ("Joy", joy, KikoTheme.gold),
                                                  ("Energy", energy, KikoTheme.terracotta)]
         let gap: CGFloat = 10
-        let left = inset + 4
-        let w = (bounds.width - left * 2 - gap * 2) / 3
+        let w = (bounds.maxX - inset - 4 - left - gap * 2) / 3
         let labelY = top - 20
         for (i, bar) in bars.enumerated() {
             let x = left + CGFloat(i) * (w + gap)

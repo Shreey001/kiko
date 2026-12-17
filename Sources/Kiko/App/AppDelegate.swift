@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(testLab())
         }
         menu.addItem(.separator())
-        menu.addItem(item("Quit Kiko", nil, #selector(quit), "q"))
+        menu.addItem(item("Quit Kiko", "power", #selector(quit), "q"))
     }
 
     private func doSomething() -> NSMenuItem {
@@ -177,8 +177,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return s
     }
 
+    /// Which painted icon (Sprites/Art/icon_*.png) stands in for each SF Symbol in the menu.
+    private static let paintedIcons: [String: String] = [
+        "pawprint.fill": "steps", "pawprint": "steps", "leaf.fill": "feed", "pin.fill": "stay",
+        "eye.slash": "hide", "clock": "hour", "house": "home", "chart.bar": "day", "gearshape": "settings",
+        "heart": "help", "power": "quit", "applelogo": "apple", "arrow.up.to.line": "climb",
+        "moon.zzz": "nap", "hand.wave": "wave", "music.note": "dance", "figure.walk": "comehere",
+        "lightbulb": "fact", "gamecontroller": "play", "circle.circle": "laser", "ladybug": "butterfly",
+        "leaf": "leaves", "eye": "hideseek", "hand.raised": "tug", "timer": "focus", "alarm": "remind"
+    ]
+
     private func symbol(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        if let art = Self.paintedIcons[name] { return KikoTheme.menuIcon(art, fallback: name) }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
     private func item(_ title: String, _ icon: String?, _ action: Selector, _ key: String) -> NSMenuItem {
