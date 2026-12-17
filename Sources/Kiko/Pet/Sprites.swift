@@ -127,6 +127,29 @@ enum Sprites {
     }
 
     static let walk = (1...6).map { "walk_\($0)" }
+    /// The bouncy jog between walking and running (4 frames), when its art is present.
+    static let trot: [String] = has("trot_1") ? (1...4).map { "trot_\($0)" } : []
+    /// Nose-down sniffing (frames 1-3) and the "found it!" pop-up (4).
+    static let sniff: [String] = has("sniff_1") ? (1...4).map { "sniff_\($0)" } : []
+    /// Sitting on a window edge swinging her legs (4-frame loop).
+    static let swing: [String] = has("swing_1") ? (1...4).map { "swing_\($0)" } : []
+    /// Peeking in from the left screen edge: ears, head, wave, smile.
+    static let peek: [String] = has("peek_1") ? (1...4).map { "peek_\($0)" } : []
+
+    /// The menu bar glyph for a mood ("kiko", "sleep", "dance", "work") as a template image, with its @2x version.
+    static func menuBarIcon(_ mood: String) -> NSImage? {
+        guard let u1 = url("menubar_\(mood)", "png"), let rep1 = NSImageRep(contentsOf: u1) else { return nil }
+        let size = NSSize(width: CGFloat(rep1.pixelsWide), height: CGFloat(rep1.pixelsHigh))
+        let img = NSImage(size: size)
+        rep1.size = size
+        img.addRepresentation(rep1)
+        if let u2 = url("menubar_\(mood)@2x", "png"), let rep2 = NSImageRep(contentsOf: u2) {
+            rep2.size = size
+            img.addRepresentation(rep2)
+        }
+        img.isTemplate = true
+        return img
+    }
     /// The 8-frame gallop when its art is present, else the original 4 frames.
     static let run: [String] = has("run8_1") ? (1...8).map { "run8_\($0)" } : (1...4).map { "run_\($0)" }
 

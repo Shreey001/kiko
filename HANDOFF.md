@@ -168,3 +168,14 @@ The key listener silently never started: Kiko never asked for Input Monitoring, 
 ## Housekeeping (17 Dec, night)
 
 Now Playing / notch diagnostics (`NowPlaying.log` → `~/.kiko/nowplaying.log`) are off by default; turn on with `defaults write np.shreejan.kiko kiko.debugLog -bool true`. All of today's work merged to `main` and pushed to GitHub.
+
+## Batch 2 art: trot, sniff, leg swing, edge peek, app + menu bar icons (17 Dec, night)
+
+- Source: `Art/trot.jpeg` (4×4 sheet), `Art/iconss.jpeg`. Cutter `/tmp/b2/cut2.py` (grid version of cut.py), icons `/tmp/b2/icons.py`.
+- `Sprites/Moving/trot_1..4`, `sniff_1..4` (scale = mean walk height); `Sprites/Window/swing_1..4` (head match to dangle_1, base 0.15 = seat line); `Sprites/Edge/peek_1..4` (pad 0 so the left edge is the cut; ×0.78 to match her sitting head).
+- **Trot:** `walk(to:)` trots for non-running walks longer than 2.5 units (not when low on battery), 1.7× walk speed, 6 fps, more bounce.
+- **Sniff:** new ground idle moment ("sniff"): sniff 1-2-3-2-3 then "found it" frame 4 with a line. Test lab → Sniff the ground / Trot across the screen.
+- **Window leg swing:** `dangle_1` pose now loops `swing_1..4` at 2.6 fps.
+- **Edge peek:** `peekFromScreenEdge` uses `peek_1..4` timed (ears 0.8 s → head → wave + "peekaboo!" → smile), 3.6–4.6 s.
+- **App icon:** `AppIcon-1024.png` replaced (squircle at 824 px on a 1024 canvas, macOS grid).
+- **Menu bar icon:** `Sprites/Menu/menubar_{kiko,sleep,dance,work}(.png, @2x.png)`, template images (black ink → opaque, white → clear). `Sprites.menuBarIcon(mood)`; AppDelegate polls `pet.menuBarMood` once a second (sleep / dance / typing → work).

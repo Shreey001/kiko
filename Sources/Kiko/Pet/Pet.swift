@@ -241,6 +241,8 @@ final class Pet {
     private var climbPhase: Double = 0
     private var walkPhase: Double = 0
     private var running = false
+    /// Medium-distance walks use the bouncy trot instead of the plain walk.
+    private var trotting = false
     // presentation smoothing for lift/tilt/shake (targets can jump between modes)
     private var smoothLift: CGFloat = 0
     private var smoothTilt: CGFloat = 0
@@ -809,7 +811,8 @@ final class Pet {
     private func walk(to x: CGFloat, run: Bool = false, then next: (() -> Void)?) {
         targetX = min(max(x, ledge.minX), ledge.maxX)
         running = run
-        speed = run ? 230 : walkSpeed
+        trotting = !run && !Sprites.trot.isEmpty && look != .low && abs(targetX - foot.x) > unit * 2.5
+        speed = run ? 230 : (trotting ? walkSpeed * 1.7 : walkSpeed)
         // Start from rest; accelerate in tick. If already walking, keep the
         // current velocity so a new target turns her smoothly.
         if mode != .walk { walkSpeedCur = 0 }
@@ -1386,6 +1389,16 @@ final class Pet {
 
     var isDancing: Bool { mode == .dance }
 
+    /// Which menu bar glyph fits what she's doing right now.
+    var menuBarMood: String {
+        switch mode {
+        case .sleep: return "sleep"
+        case .dance: return "dance"
+        case .typing: return "work"
+        default: return "kiko"
+        }
+    }
+
     /// Stops a dance (desktop and notch).
     func stopDance() {
         notch.setDancing(false)
@@ -1784,6 +1797,18 @@ final class Pet {
         case "play.look": act("habit_look", say: "hm?", for: 2.5) { self.idle() }
         case "play.purr": burst(.heart, 4); act("mood_purr", say: "purrrr ♥", for: 2.5) { self.idle() }
         case "play.edge": peekFromScreenEdge()
+        case "play.sniff": toGround { [weak self] in
+            guard let self = self, !Sprites.sniff.isEmpty else { return }
+            let f = Sprites.sniff
+            self.actAnim([f[0], f[1], f[2], f[1], f[2]], rate: 2.4, once: true, say: "sniff sniff…", for: 2.3) { [weak self] in
+                self?.act(f[3], say: "smells like bamboo!", for: 1.6) { [weak self] in self?.idle() }
+            }
+        }
+        case "play.trot": toGround { [weak self] in
+            guard let self = self else { return }
+            let far = self.foot.x < self.ground.midX ? self.ground.maxX - self.unit : self.ground.minX + self.unit
+            self.walk(to: far) { [weak self] in self?.idle() }
+        }
         case "play.ball":
             mode = .held
             throwBall(CGVector(dx: (foot.x > area.midX ? -1 : 1) * CGFloat.random(in: 1300...2000), dy: CGFloat.random(in: 700...1200)))
@@ -1959,14 +1984,16 @@ final class Pet {
     }
 
     private func peekFromScreenEdge() {
-        let s = Sprites.get("desk_peek")
+        let poseName = Sprites.peek.first ?? "desk_peek"
+        let s = Sprites.get(poseName)
         toGround { [weak self] in
             guard let self = self else { return }
             self.walk(to: self.ground.minX) { [weak self] in
                 guard let self = self else { return }
                 self.facingLeft = false
                 self.foot.x = self.area.minX + s.units.width * self.unit * 0.5 - 3   // her edge lines up with the screen edge
-                self.enter(.peek, for: .random(in: 2.5...3.8), pose: "desk_peek", say: nil, then: nil)
+                self.peekStart = self.clock
+                self.enter(.peek, for: Sprites.peek.isEmpty ? .random(in: 2.5...3.8) : .random(in: 3.6...4.6), pose: poseName, say: nil, then: nil)
             }
         }
     }
@@ -2037,6 +2064,9 @@ final class Pet {
         var moments: [(String, String?)] = [("life_groom", nil), ("desk_stretch", "mmmh"), ("desk_wave", "hi!"),
                                              ("habit_look", "hm?"), ("habit_yawn", "*yaaawn*"),
                                              ("habit_scratch", nil), ("mood_purr", nil)]
+        if ledge.window == nil, !Sprites.sniff.isEmpty {
+            moments.append(("sniff", ["hm? what's this…", "sniff sniff…", "smells like bamboo!"].randomElement()!))
+        }
         if ledge.window == nil { moments.append(("work", ["*working hard*", "busy busy 💻", "just one more email…"].randomElement()!)) }
         if look == .charged { moments += [("mood_charged", "i'm full of energy! ⚡"), ("jump", "wheee! ⚡")] }
         if look == .low { moments = [("mood_tired", "so sleepy… 🪫"), ("habit_yawn", "*yawn*"), ("life_groom", nil)] }
@@ -2047,6 +2077,14 @@ final class Pet {
         lastMomentPose = m.0
         momentUsedAt[m.0] = clock
         let line = KikoMovement.chatter(m.1)
+        if m.0 == "sniff" {
+            // Nose down, a few curious sniffs, then pops up happy.
+            let f = Sprites.sniff
+            actAnim([f[0], f[1], f[2], f[1], f[2]], rate: 2.4, once: true, say: "sniff sniff…", for: 2.3) { [weak self] in
+                self?.act(f[3], say: line, for: 1.6) { [weak self] in self?.idle() }
+            }
+            return
+        }
         if m.0 == "work" {
             view.bubble = line
             startWorking()
@@ -2397,7 +2435,12 @@ final class Pet {
                 poseSquash = breath.squash
                 // Slow, irregular postural drift instead of a perfect sine.
                 tilt = (CGFloat(sin(clock * 0.9)) + CGFloat(sin(clock * 0.37 + 1.2)) * 0.6) * 0.6
-                if pose == "dangle_1" {
+                if pose == "dangle_1", !Sprites.swing.isEmpty {
+                    // Real leg-swing frames: forward, back, forward, back.
+                    sprite = Sprites.swing[Int(clock * 2.6) % Sprites.swing.count]
+                    lift = 0
+                    tilt = CGFloat(sin(clock * 1.3)) * 1.2
+                } else if pose == "dangle_1" {
                     lift = abs(CGFloat(sin(clock * 2.8))) * 1.8
                     tilt = CGFloat(sin(clock * 2.8)) * 3.2
                     poseSquash += CGFloat(sin(clock * 2.8 + 0.7)) * 0.02
@@ -2493,12 +2536,14 @@ final class Pet {
             // Deliberately slower pose cycling: at ~9-12 fps the legs blur
             // into a frantic flip-book. Five steps a second walking (seven
             // running) reads as a calm, weighty stride.
-            let baseRate = running ? 7.0 : 5.2 * Double(speed / 70)
+            let baseRate = running ? 7.0 : (trotting ? 6.0 : 5.2 * Double(speed / 70))
             let rate = max(2.0, baseRate * Double(ratio)) * paceNow
             walkPhase += dt * rate
-            sprite = running ? Sprites.runFrame(walkPhase) : Sprites.walk[Int(walkPhase) % 6]
-            lift = abs(CGFloat(sin(walkPhase * .pi))) * (running ? 3.5 : 1.5) * ratio
-            tilt = (running ? 5.5 : 2.2) * ratio
+            if running { sprite = Sprites.runFrame(walkPhase) }
+            else if trotting { sprite = Sprites.trot[Int(walkPhase) % Sprites.trot.count] }
+            else { sprite = Sprites.walk[Int(walkPhase) % 6] }
+            lift = abs(CGFloat(sin(walkPhase * .pi))) * (running ? 3.5 : (trotting ? 2.6 : 1.5)) * ratio
+            tilt = (running ? 5.5 : (trotting ? 3.5 : 2.2)) * ratio
             if dist < 1 {
                 foot.x = targetX
                 walkSpeedCur = 0
@@ -2633,6 +2678,12 @@ final class Pet {
             }
 
         case .peek:
+            if !Sprites.peek.isEmpty {
+                // ears and eyes first, then her head, a little wave, and a big smile
+                let t = clock - peekStart, f = Sprites.peek
+                sprite = t < 0.8 ? f[0] : t < 1.6 ? f[1] : t < 2.8 ? f[2] : f[3]
+                if t > 1.6 && t < 2.8 && view.bubble == nil { view.bubble = KikoMovement.chatter("peekaboo!") }
+            }
             poseSquash = CGFloat(sin(clock * 2.2)) * 0.015
             tilt = CGFloat(sin(clock * 2.0)) * 2.0
             let m = NSEvent.mouseLocation

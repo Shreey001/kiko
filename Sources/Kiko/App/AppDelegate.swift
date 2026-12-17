@@ -18,7 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "Kiko")
+        status.button?.image = Sprites.menuBarIcon("kiko") ?? NSImage(systemSymbolName: "leaf", accessibilityDescription: "Kiko")
+        status.button?.image?.accessibilityDescription = "Kiko"
+        // The menu bar face follows her mood: asleep, dancing, working.
+        let moodTimer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.updateMenuBarIcon() }
+        RunLoop.main.add(moodTimer, forMode: .common)
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
@@ -303,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         section("FOOD", [("Drop an apple", "food.apple"), ("Drop bamboo", "food.bamboo")])
         section("LITTLE MOMENTS", [("Chase her tail", "play.tail"), ("Roll over", "play.roll"), ("Yawn", "play.yawn"),
                                    ("Scratch her ear", "play.scratch"), ("Look around", "play.look"), ("Stretch", "play.stretch"),
-                                   ("Purr", "play.purr"), ("Peek from the screen edge", "play.edge"),
+                                   ("Purr", "play.purr"), ("Peek from the screen edge", "play.edge"), ("Sniff the ground", "play.sniff"), ("Trot across the screen", "play.trot"),
                                    ("Throw her like a ball", "play.ball")])
         section("REACTIONS", [("Sneeze 🤧", "reaction.sneeze"), ("Shock 😮", "reaction.shock"),
                               ("Laugh 😆", "reaction.laugh"), ("Grumpy 😤", "reaction.grumpy"),
@@ -359,6 +363,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleWander() { KikoPrefs.setWander(pet, !pet.wander) }
     @objc private func showKiko() { pet.show() }
     @objc private func toggleFocus() { pet.notch.toggleFocus() }
+    private var menuBarMood = "kiko"
+    private func updateMenuBarIcon() {
+        let mood = pet.menuBarMood
+        guard mood != menuBarMood, let img = Sprites.menuBarIcon(mood) else { return }
+        menuBarMood = mood
+        img.accessibilityDescription = "Kiko"
+        status.button?.image = img
+    }
+
     @objc private func stopTimer() { pet.notch.stopTimer() }
     @objc private func addFiveMinutes() { pet.notch.addToTimer(minutes: 5) }
     @objc private func startTimer(_ sender: NSMenuItem) { pet.notch.startTimer(minutes: sender.representedObject as? Double ?? 5) }
