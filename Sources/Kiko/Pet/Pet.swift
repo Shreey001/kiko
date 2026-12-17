@@ -1139,6 +1139,34 @@ final class Pet {
         })
     }
 
+    /// After the welcome guide: Kiko pops up on top of her Home window, says hi, then hops down to the ground.
+    func entrance(from home: NSWindow) {
+        guard !quiet, !meetingHidden else { idle(); return }
+        wake()
+        hiddenUntil = nil
+        let r = home.frame
+        ledge = Ledge(window: CGWindowID(home.windowNumber), minX: r.minX + unit * 0.6, maxX: r.maxX - unit * 0.6, y: r.maxY, leftX: r.minX)
+        foot = CGPoint(x: r.midX - unit * 0.8, y: r.maxY)
+        facingLeft = false
+        place()
+        window.alphaValue = 1
+        window.orderFrontRegardless()
+        syncNotch()
+        burst(.sparkle, 12)
+        triggerSquash(0.09)
+        noise(.chirp)
+        act("desk_wave", say: "hi! this is my home 🏡", for: 2.8) { [weak self] in
+            guard let self = self else { return }
+            self.act("turn_front", say: "see you down there!", for: 1.3) {
+                let x = min(max(r.midX + self.unit * 1.8, self.ground.minX), self.ground.maxX)
+                self.hop(to: CGPoint(x: x, y: self.ground.y), landing: self.ground) {
+                    self.triggerSquash(-0.06)
+                    self.act("desk_wave", say: "wheee! 🎋", for: 1.6) { self.idle() }
+                }
+            }
+        }
+    }
+
     func wave() {
         if callBlocked || refuseIfTired() { return }
         wake()

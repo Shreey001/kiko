@@ -184,7 +184,6 @@ private struct WelcomeOnboardingView: View {
             step += 1
         } else {
             applyLaunchAtLogin(launchAtLogin)
-            pet.wave()
             onComplete()
         }
     }

@@ -398,7 +398,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showWelcome() {
         if welcomeWindow == nil {
             welcomeWindow = WelcomeWindow(pet: pet) { [weak self] in
-                self?.showHome()
+                // Guide done: her home opens, she pops up on top of it, says hi, and hops down.
+                guard let self = self else { return }
+                self.showHome()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    if let home = self.homeWindow { self.pet.entrance(from: home) }
+                }
             }
         }
         welcomeWindow?.present()

@@ -229,3 +229,7 @@ Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` fa
 
 - `KikoVoice.speakable` strips emoji before speaking (the voice read 🎋 as "tanabata tree"); brief greetings have no emoji.
 - Welcome guide key is now `kiko.onboardingCompleted.v2`, so everyone sees the redesigned guide once on next launch, and every new install starts with it. The start-up brief waits until the guide is done.
+
+## Entrance after the welcome guide (17 Dec, night)
+
+Finishing the guide opens Kiko Home, then `Pet.entrance(from:)` puts Kiko on top of the Home window (its ledge, so she rides along if it moves) with sparkles and a chirp: "hi! this is my home 🏡" → "see you down there!" → hops down to the ground → "wheee! 🎋". Skipped in full screen. The guide no longer calls `wave()` itself.
