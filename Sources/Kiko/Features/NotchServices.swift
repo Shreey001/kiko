@@ -257,6 +257,12 @@ final class SystemEvents: NSObject {
         monitor.start(queue: DispatchQueue(label: "kiko.network"))
     }
 
+    func stop() {
+        setBluetooth(false)
+        networkOn = false
+        monitor.cancel()
+    }
+
     @objc private func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         if let n = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:))) {
             disconnectNotes.append(n)
