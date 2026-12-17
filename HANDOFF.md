@@ -224,3 +224,8 @@ Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` fa
 - CI: `build.yml` moved to `macos-latest` (macos-14 was retired; every run had been failing instantly). `release.yml`: push a `v*` tag → builds the dmg on GitHub and publishes a release with `docs/release-notes/<version>.md`.
 - README rewritten (install, features, privacy, build, credits) with `docs/hero.png` (icon + poses from the real art).
 - Next release: bump `VERSION`, add release notes, `git tag vX.Y.Z && git push --tags`.
+
+## Speech without emoji; welcome guide on first launch (17 Dec, night)
+
+- `KikoVoice.speakable` strips emoji before speaking (the voice read 🎋 as "tanabata tree"); brief greetings have no emoji.
+- Welcome guide key is now `kiko.onboardingCompleted.v2`, so everyone sees the redesigned guide once on next launch, and every new install starts with it. The start-up brief waits until the guide is done.

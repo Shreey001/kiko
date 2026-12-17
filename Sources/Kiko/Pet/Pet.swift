@@ -1235,10 +1235,11 @@ final class Pet {
 
     /// Start-up / wake brief: hello for the time of day, weather, next event, and what's waiting.
     func brief(waking: Bool) {
-        guard KikoUpdates.startupBrief else { return }
+        // Not while the welcome guide is still open on a first launch.
+        guard KikoUpdates.startupBrief, !WelcomeWindow.shouldShowOnLaunch else { return }
         let h = Calendar.current.component(.hour, from: Date())
-        var parts = [h < 12 ? "good morning! 🎋" : (h < 18 ? "good afternoon! 🎋" : "good evening! 🎋")]
-        if waking { parts[0] = "welcome back! 🎋" }
+        var parts = [h < 12 ? "good morning!" : (h < 18 ? "good afternoon!" : "good evening!")]
+        if waking { parts[0] = "welcome back!" }
         if let t = weather.tempC {
             parts.append("\(Int(t.rounded()))°\(weather.city.map { " in \($0)" } ?? "")")
         }

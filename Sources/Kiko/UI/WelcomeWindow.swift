@@ -4,7 +4,8 @@ import SwiftUI
 
 /// 6-step first-launch guide: meet Kiko, her life, the notch, keeping you posted (set up right here), how she tells you, ready.
 final class WelcomeWindow: NSPanel {
-    static let completedKey = "kiko.onboardingCompleted"
+    /// Versioned: when the guide is redesigned, everyone sees the new one once.
+    static let completedKey = "kiko.onboardingCompleted.v2"
 
     static var shouldShowOnLaunch: Bool {
         !UserDefaults.standard.bool(forKey: completedKey)

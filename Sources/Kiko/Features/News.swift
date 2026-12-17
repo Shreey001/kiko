@@ -121,9 +121,23 @@ final class KikoVoice {
             .sorted { ($0.quality.rawValue, $0.name) > ($1.quality.rawValue, $1.name) }
     }
 
+    /// What the voice should read: no emoji (it would say "tanabata tree" for 🎋), no symbols.
+    static func speakable(_ text: String) -> String {
+        var out = ""
+        for ch in text {
+            let emoji = ch.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238C) }
+                || ch.unicodeScalars.contains { $0.value == 0xFE0F || $0.value == 0x200D }
+            if !emoji { out.append(ch) }
+        }
+        return out.replacingOccurrences(of: "·", with: ",")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: " ,", with: ",")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     func say(_ text: String) {
         if synth.isSpeaking { synth.stopSpeaking(at: .word) }
-        let u = AVSpeechUtterance(string: text.replacingOccurrences(of: "·", with: ","))
+        let u = AVSpeechUtterance(string: Self.speakable(text))
         if !KikoUpdates.voice.isEmpty, let v = AVSpeechSynthesisVoice(identifier: KikoUpdates.voice) { u.voice = v }
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
         u.volume = Float(max(0.5, KikoUpdates.volume + 0.3))
