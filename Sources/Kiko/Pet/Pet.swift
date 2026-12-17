@@ -315,6 +315,12 @@ final class Pet {
     private var quiet = false                        // a fullscreen app or presentation is showing
     private var quietOverrideUntil: Double = 0
     private var lastUnquietAt: Date = .distantPast
+    /// Wall-clock time of the last animation frame, so a stalled display link can be noticed.
+    private var lastFrameWall = CACurrentMediaTime()
+    /// When a full-screen window was first seen, so a desktop swipe's brief flicker doesn't hide her.
+    private var fullscreenSeenAt: Double?
+    private var spaceObserver: NSObjectProtocol?
+    private var lastHealAt: CFTimeInterval = 0
 
     // music and calls
     private(set) var meeting = false                 // mic or camera in use: be quiet
@@ -430,6 +436,16 @@ final class Pet {
         RunLoop.main.add(t, forMode: .common)
         quietTimer = t
 
+        // Swiping between desktops can leave her window off screen or her frame clock paused.
+        // Re-check right after the swipe settles, and again a moment later.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            NowPlaying.log("space changed: quiet=\(self?.quiet ?? false) mode=\(String(describing: self?.mode))")
+            for delay in [0.35, 1.2] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.reassertAfterSpaceChange() }
+            }
+        }
+
         // Music and calls are checked once a second. Remember what was already
         // making noise at launch, so an always-open audio device (or a virtual
         // meeting app) doesn't keep her dancing or hiding forever.
@@ -448,6 +464,7 @@ final class Pet {
         notch.hide()
         quietTimer?.invalidate()
         quietTimer = nil
+        if let o = spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); spaceObserver = nil }
         mediaTimer?.invalidate()
         mediaTimer = nil
         if let activity = activity {
@@ -2356,6 +2373,7 @@ final class Pet {
     // MARK: the loop
 
     private func tick(at now: CFTimeInterval) {
+        lastFrameWall = CACurrentMediaTime()
         let dt = min(0.05, now - last)
         last = now
         guard dt > 0 else { return }
@@ -3204,7 +3222,16 @@ final class Pet {
 
     /// Fullscreen apps and presentations: Kiko gets off the screen instantly.
     private func checkFullscreen() {
-        let fs = fullscreenShowing() && clock > quietOverrideUntil
+        // A full-screen window must stay up for 0.4 s before she goes quiet: during a desktop
+        // swipe the window list can briefly show a screen-sized window that isn't really there.
+        let now = CACurrentMediaTime()
+        var fs = fullscreenShowing() && clock > quietOverrideUntil
+        if fs {
+            if fullscreenSeenAt == nil { fullscreenSeenAt = now }
+            if !quiet, now - (fullscreenSeenAt ?? now) < 0.4 { fs = false }
+        } else {
+            fullscreenSeenAt = nil
+        }
         if fs && !quiet {
             quiet = true
             applyVisibility(animated: false)
@@ -3218,13 +3245,29 @@ final class Pet {
         // manual hide fade is never fought.
         if !quiet && !meetingHidden && mode != .hidden && mode != .act,
            Date().timeIntervalSince(lastUnquietAt) > 1,
-           window.alphaValue < 0.99 || view.isHidden {
+           now - lastHealAt > 1,
+           window.alphaValue < 0.99 || view.isHidden || !window.isVisible || now - lastFrameWall > 0.6 {
+            lastHealAt = now
+            NowPlaying.log("self-heal: alpha=\(window.alphaValue) hidden=\(view.isHidden) visible=\(window.isVisible) stalled=\(now - lastFrameWall)")
             window.alphaValue = 1
             view.isHidden = false
             window.orderFrontRegardless()
             last = CACurrentMediaTime()
             frames.start(for: view) { [weak self] now in self?.tick(at: now) }
         }
+    }
+
+    /// After a desktop swipe: put her window back in front on the new desktop and restart her frame clock.
+    private func reassertAfterSpaceChange() {
+        checkFullscreen()
+        guard !quiet, !meetingHidden, mode != .hidden else { return }
+        if let wid = ledge.window, currentRect(of: wid) == nil { ledge = ground; foot.y = ledge.y }
+        window.alphaValue = 1
+        view.isHidden = false
+        place()
+        window.orderFrontRegardless()
+        last = CACurrentMediaTime()
+        frames.start(for: view) { [weak self] now in self?.tick(at: now) }
     }
 
     private func unquiet() {

@@ -179,3 +179,11 @@ Now Playing / notch diagnostics (`NowPlaying.log` → `~/.kiko/nowplaying.log`) 
 - **Edge peek:** `peekFromScreenEdge` uses `peek_1..4` timed (ears 0.8 s → head → wave + "peekaboo!" → smile), 3.6–4.6 s.
 - **App icon:** `AppIcon-1024.png` replaced (squircle at 824 px on a 1024 canvas, macOS grid).
 - **Menu bar icon:** `Sprites/Menu/menubar_{kiko,sleep,dance,work}(.png, @2x.png)`, template images (black ink → opaque, white → clear). `Sprites.menuBarIcon(mood)`; AppDelegate polls `pet.menuBarMood` once a second (sleep / dance / typing → work).
+
+## Fix: Kiko vanishing after swiping desktops (17 Dec, night)
+
+User: swipe to another desktop → desktop Kiko gone until restart, even after swiping back. The old self-heal only caught alpha < 0.99 / view hidden. Now:
+- `NSWorkspace.activeSpaceDidChangeNotification` → `reassertAfterSpaceChange()` at +0.35 s and +1.2 s (re-check fullscreen, alpha 1, unhide, place, orderFrontRegardless, restart FrameDriver).
+- Self-heal also fires when `!window.isVisible` or the display link stalled (no frame for 0.6 s; `lastFrameWall` set in `tick`). Throttled to once a second.
+- Going quiet needs a screen-sized window for 0.4 s (`fullscreenSeenAt`), so a swipe's transient window list can't hide her.
+- Space changes and self-heals are written to the debug log (`kiko.debugLog`).
