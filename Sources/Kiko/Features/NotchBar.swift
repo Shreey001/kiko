@@ -167,6 +167,10 @@ final class NotchBar {
     /// Shows a message in the island, then folds back to the miniature Kiko.
     func post(_ text: String, seconds: Double, urgent: Bool = false) {
         guard isVisible else { return }
+        // The same message twice in a row (e.g. AirPods reporting "connected" for each
+        // earbud) shows once, not back to back.
+        if current?.text == text || queue.contains(where: { $0.text == text }) { return }
+        if queue.count >= 3 { queue.removeFirst() }
         let note = Note(text: text, seconds: seconds, urgent: urgent)
         if current != nil {
             queue.append(note)

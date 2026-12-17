@@ -3192,10 +3192,23 @@ final class Pet {
         }
     }
 
+    private var lastNoticeAt: [String: Double] = [:]
+
     private func systemEvent(_ e: SystemEvents.Event) {
+        // One notice per device or network change per 30 s; Bluetooth devices often
+        // report the same connection several times in a row.
+        let key: String
+        switch e {
+        case .bluetoothConnected(let n, _): key = "bt+" + n
+        case .bluetoothDisconnected(let n, _): key = "bt-" + n
+        case .offline: key = "net-"
+        case .online: key = "net+"
+        }
+        if clock - (lastNoticeAt[key] ?? -1000) < 30 { return }
+        lastNoticeAt[key] = clock
         switch e {
         case .bluetoothConnected(let name, let headphones):
-            systemNotice(headphones ? "🎧 \(name) connected" : "✨ \(name) connected", reaction: headphones ? .dance : .wave)
+            systemNotice(headphones ? "🎧 \(name) connected" : "✨ \(name) connected", reaction: headphones ? .dance : .wave, seconds: 3.5)
         case .bluetoothDisconnected(let name, let headphones):
             systemNotice(headphones ? "🎧 \(name) disconnected" : "\(name) disconnected", reaction: .wave, seconds: 3)
         case .offline:
