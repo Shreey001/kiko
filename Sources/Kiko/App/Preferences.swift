@@ -56,3 +56,118 @@ enum KikoPrefs {
         return launchAtLogin
     }
 }
+
+/// How Kiko moves: energy, window visits, chattiness, which behaviours are allowed,
+/// bedtime and reduced motion. Read live by `Pet`, written by Settings → Movement.
+/// Values are cached here so reading them every frame costs nothing.
+enum KikoMovement {
+    private static var d: UserDefaults { .standard }
+
+    // MARK: energy (how lively she is)
+
+    static let energyLevels: [(String, Double)] = [("Calm", 0.6), ("Normal", 1.0), ("Playful", 1.5)]
+    private(set) static var energy: Double = {
+        let v = UserDefaults.standard.double(forKey: "kiko.energyLevel")
+        return v > 0 ? v : 1.0
+    }()
+    static func setEnergy(_ v: Double) { energy = v; d.set(v, forKey: "kiko.energyLevel") }
+
+    // MARK: window visits
+
+    static let windowLevels: [(String, Int)] = [("Sometimes", 1), ("Often", 2)]
+    private(set) static var windowVisits: Int = {
+        let v = UserDefaults.standard.integer(forKey: "kiko.windowVisits")
+        return v > 0 ? v : 1
+    }()
+    static func setWindowVisits(_ v: Int) { windowVisits = v; d.set(v, forKey: "kiko.windowVisits") }
+
+    /// Seconds before she next goes looking for a window to climb, divided by energy.
+    static var windowGap: Double {
+        let r: ClosedRange<Double> = windowVisits >= 2 ? 120...240 : 240...480
+        return Double.random(in: r) / energy
+    }
+
+    // MARK: chattiness
+
+    static let chatLevels: [(String, Int)] = [("Silent", 0), ("Quiet", 1), ("Normal", 2), ("Chatty", 3)]
+    private(set) static var chat: Int = {
+        let v = UserDefaults.standard.object(forKey: "kiko.chat") as? Int
+        return v ?? 2
+    }()
+    static func setChat(_ v: Int) { chat = v; d.set(v, forKey: "kiko.chat") }
+
+    /// Filters an optional, chatty speech line (not alerts, reminders or game scores).
+    static func chatter(_ line: String?) -> String? {
+        guard let line = line else { return nil }
+        switch chat {
+        case 0: return nil
+        case 1: return Double.random(in: 0..<1) < 0.3 ? line : nil
+        case 2: return Double.random(in: 0..<1) < 0.8 ? line : nil
+        default: return line
+        }
+    }
+
+    // MARK: behaviours
+
+    enum Behaviour: String, CaseIterable {
+        case climbing, slipping, tailPlay, butterflies, edgePeek, cursor
+        var title: String {
+            switch self {
+            case .climbing: return "Climb her bamboo"
+            case .slipping: return "Slip off window edges"
+            case .tailPlay: return "Chase her tail and roll over"
+            case .butterflies: return "Surprise butterflies"
+            case .edgePeek: return "Peek in from the screen edge"
+            case .cursor: return "Notice your pointer"
+            }
+        }
+        var hint: String {
+            switch self {
+            case .climbing: return "Climbs up, naps on the branch, slides down."
+            case .slipping: return "Now and then she slips and hangs on."
+            case .tailPlay: return "Little bursts of play on the ground."
+            case .butterflies: return "A butterfly may appear on its own."
+            case .edgePeek: return "Hides at the side of the screen and peeks."
+            case .cursor: return "Turns to look and says hello when you come close."
+            }
+        }
+        var key: String { "kiko.b." + rawValue }
+    }
+
+    private static var allowedCache: [Behaviour: Bool] = [:]
+    static func allows(_ b: Behaviour) -> Bool {
+        if let v = allowedCache[b] { return v }
+        let v = d.object(forKey: b.key) as? Bool ?? true
+        allowedCache[b] = v
+        return v
+    }
+    static func set(_ b: Behaviour, _ on: Bool) { allowedCache[b] = on; d.set(on, forKey: b.key) }
+
+    // MARK: bedtime
+
+    static let bedtimes: [(String, Int)] = [("Early bird", 0), ("Normal", 1), ("Night owl", 2)]
+    private(set) static var bedtime: Int = {
+        let v = UserDefaults.standard.object(forKey: "kiko.bedtime") as? Int
+        return v ?? 1
+    }()
+    static func setBedtime(_ v: Int) { bedtime = v; d.set(v, forKey: "kiko.bedtime") }
+
+    /// True in the hours she gets drowsy.
+    static func isSleepyHour(_ hour: Int) -> Bool {
+        switch bedtime {
+        case 0: return hour >= 21 || hour < 6
+        case 2: return hour >= 1 && hour < 9
+        default: return hour >= 23 || hour < 6
+        }
+    }
+
+    // MARK: reduce motion
+
+    private(set) static var reduceMotionSetting: Bool = UserDefaults.standard.bool(forKey: "kiko.reduceMotion")
+    static func setReduceMotion(_ on: Bool) { reduceMotionSetting = on; d.set(on, forKey: "kiko.reduceMotion") }
+
+    /// On when chosen here, or when the Mac's own Accessibility → Reduce motion is on.
+    static var reduceMotion: Bool {
+        reduceMotionSetting || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+}

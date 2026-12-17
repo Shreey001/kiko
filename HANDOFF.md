@@ -90,3 +90,16 @@ Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/
 - **Kiko Home:** two tabs, Overview (needs, care, games) and Today (the old "Kiko's day" card, now SwiftUI). `StatsWindow.swift` is gone; "Her day" in the menu opens Home on Today.
 - **Menu:** status card (`UI/StatusCardView.swift`) with bars, then Feed bamboo, Do something ›, Play ›, Focus and reminders ›, Stay here, Hide, Home, Her day, Settings…, Help red pandas, Quit. No emoji in menu titles. **Test lab only appears when you hold Option** while opening the menu.
 - **CI:** `.github/workflows/build.yml` builds on a macOS runner on every push.
+
+## Movement pass (17 Dec)
+
+- **Settings → Movement** (`KikoMovement` in `App/Preferences.swift`): Energy (Calm 0.6 / Normal 1 / Playful 1.5) scales reaction gaps, run chance, butterflies, play; Window visits (Sometimes 4–8 min / Often 2–4 min); Chattiness (Silent/Quiet/Normal/Chatty) filters optional lines via `KikoMovement.chatter` (alerts, reminders, game text unaffected); per-behaviour toggles (climbing, slipping, tail play, butterflies, edge peek, cursor); Bedtime (Early bird 21–6, Normal 23–6, Night owl 1–9); Reduce motion (also follows macOS) scales tilt/lift/shake/squash to 0.3.
+- **One-shot animations** (`actAnim(..., once: true)`): yawn, stretch, sneeze, shock, sleepy, grumpy play once and hold the last frame instead of restarting.
+- **Removed stacked wobble:** wave rocking, scratch 15 Hz shake, most purr squash/tilt; dizzy wobble halved; charged idle no longer bounces nonstop; idle tilt drift halved; facing-change squash halved; shiver is now short bursts every 7–14 s instead of a constant 40 Hz buzz; tail-chase spin flips slower.
+- **Look around** (`habit_look`) now uses `idle_look_left → idle_blink → idle_look_right → idle_tail` (once) instead of mirroring the whole body.
+- **Idle sequencer** now uses `idle20_03` (ear twitch), `idle20_15` (happy tail-up) and `idle20_13` (grumpy paw, when hungry).
+- **Repetition:** forced window trips every 75 s → every 4–8 min (Sometimes) / 2–4 min (Often); ground decisions weighted (window 5%/14%); butterflies ≥10–15 min apart; running 15% (30% charged) × energy; moments prefer ones not used for 90 s; tail chase/roll at most every 4 min; sitting reactions every 30–50 s; cursor reaction every 25 s with more lines; dance changes routine every 8 beats.
+- **Bug fixes:** charged "wheee!" did a held mid-air `hop_3` on the ground → now a real hop in place. Top-of-bamboo hold 2.2 → 1.3 s; edge peek 4–6 → 2.5–3.8 s.
+- **Sleep:** `nap()` dozes (sleepy frames) → curls up → wakes with yawn then stretch. Guarded by `fallingAsleep` so the away-nap check can't restart it.
+- **No more pop-teleport:** when `wake()` must put her back on the ground (bamboo, mid-hop, hiding), she fades in over 0.3 s, stepped per frame in tick (no alpha animator, which can get dropped).
+- **Still needs art:** talking (replace static `turn_front`), being held, 8-frame run (in-betweens were off-model), trot cycle (`desk_trot` is one frame), lie down / wake up, sniff walk, sleeping twitches, window leg swing, edge peek.

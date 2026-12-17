@@ -26,12 +26,13 @@ final class SettingsWindow: NSWindow {
 }
 
 private enum SettingsTab: String, CaseIterable {
-    case general = "General", behaviour = "Behaviour", effects = "Effects", alerts = "Agent alerts"
+    case general = "General", behaviour = "Behaviour", movement = "Movement", effects = "Effects", alerts = "Agent alerts"
 
     var art: String {
         switch self {
         case .general: return "icon_settings"
         case .behaviour: return "icon_steps"
+        case .movement: return "icon_comehere"
         case .effects: return "icon_effects"
         case .alerts: return "icon_alerts"
         }
@@ -41,6 +42,7 @@ private enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: return "gearshape"
         case .behaviour: return "pawprint"
+        case .movement: return "figure.walk"
         case .effects: return "sparkles"
         case .alerts: return "bell.badge"
         }
@@ -63,7 +65,7 @@ private struct KikoSettingsView: View {
                             Text(t.rawValue).font(.system(size: 11, weight: tab == t ? .semibold : .regular))
                                 .foregroundColor(tab == t ? .primary : .secondary)
                         }
-                        .frame(width: 92, height: 58)
+                        .frame(width: 90, height: 58)
                         .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Color.primary.opacity(0.08) : .clear))
                         .contentShape(Rectangle())
                     }
@@ -76,6 +78,7 @@ private struct KikoSettingsView: View {
                 switch tab {
                 case .general: GeneralTab(pet: pet, onShowWelcome: onShowWelcome)
                 case .behaviour: BehaviourTab(pet: pet)
+                case .movement: MovementTab()
                 case .effects: EffectsTab(pet: pet)
                 case .alerts: AlertsTab(pet: pet)
                 }
@@ -202,6 +205,75 @@ private struct BehaviourTab: View {
                     RowLabel(title: "During calls", hint: calls.hint)
                 }
                 .onChange(of: calls) { KikoPrefs.setCalls(pet, $0) }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Movement
+
+private struct MovementTab: View {
+    @State private var energy = KikoMovement.energy
+    @State private var windows = KikoMovement.windowVisits
+    @State private var chat = KikoMovement.chat
+    @State private var bedtime = KikoMovement.bedtime
+    @State private var reduce = KikoMovement.reduceMotionSetting
+    @State private var allowed: [KikoMovement.Behaviour: Bool] =
+        Dictionary(uniqueKeysWithValues: KikoMovement.Behaviour.allCases.map { ($0, KikoMovement.allows($0)) })
+
+    var body: some View {
+        Form {
+            Section("Personality") {
+                Picker(selection: $energy) {
+                    ForEach(KikoMovement.energyLevels, id: \.1) { Text($0.0).tag($0.1) }
+                } label: {
+                    RowLabel(title: "Energy", hint: "How often she runs, plays and explores.")
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: energy) { KikoMovement.setEnergy($0) }
+
+                Picker(selection: $windows) {
+                    ForEach(KikoMovement.windowLevels, id: \.1) { Text($0.0).tag($0.1) }
+                } label: {
+                    RowLabel(title: "Window visits", hint: "Turn them off completely in Behaviour.")
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: windows) { KikoMovement.setWindowVisits($0) }
+
+                Picker(selection: $chat) {
+                    ForEach(KikoMovement.chatLevels, id: \.1) { Text($0.0).tag($0.1) }
+                } label: {
+                    RowLabel(title: "Chattiness", hint: "Her little speech bubbles. Alerts always show.")
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: chat) { KikoMovement.setChat($0) }
+
+                Picker(selection: $bedtime) {
+                    ForEach(KikoMovement.bedtimes, id: \.1) { Text($0.0).tag($0.1) }
+                } label: {
+                    RowLabel(title: "Bedtime", hint: "When she gets drowsy and naps more.")
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: bedtime) { KikoMovement.setBedtime($0) }
+            }
+            Section("Things she does on her own") {
+                ForEach(KikoMovement.Behaviour.allCases, id: \.self) { b in
+                    Toggle(isOn: Binding(
+                        get: { allowed[b] ?? true },
+                        set: { allowed[b] = $0; KikoMovement.set(b, $0) })) {
+                        RowLabel(title: b.title, hint: b.hint)
+                    }
+                }
+            }
+            Section("Motion") {
+                Toggle(isOn: $reduce) {
+                    RowLabel(title: "Reduce motion",
+                             hint: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                                ? "Already on, because your Mac has Reduce motion turned on."
+                                : "Less wobble and bounce. Also follows your Mac's Accessibility setting.")
+                }
+                .onChange(of: reduce) { KikoMovement.setReduceMotion($0) }
             }
         }
         .formStyle(.grouped)

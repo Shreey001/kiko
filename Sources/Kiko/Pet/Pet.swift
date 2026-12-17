@@ -279,6 +279,17 @@ final class Pet {
     private var animRate: Double = 3
     private var actStart: Double = 0
     private var spinning = false
+    private var animOnce = false                      // one-shot animation: play once, hold the last frame
+    private var snapFadeStart: Double = -1             // fading back in after being put back on the ground
+    private var fallingAsleep = false                 // dozing off before curling up
+    private var nextWindowTripAt: Double = 0          // when she next goes looking for a window
+    private var nextButterflyAt: Double = 0           // earliest time a surprise butterfly may appear
+    private var momentUsedAt: [String: Double] = [:]  // when each little moment last played
+    private var lastMicroAct = ""
+    private var motionScale: CGFloat = 1              // 1, or lower with Reduce motion
+    private var shiverUntil: Double = 0, nextShiverAt: Double = 0
+    private var dancePattern: [Int] = [0, 1, 2, 3]
+    private var dancePatternBar = -1
     // peeking over a window edge, hanging from one, tug of war
     private var peekStart: Double = 0
     private var hangStart: Double = 0
@@ -568,7 +579,7 @@ final class Pet {
             return
         }
         if p == "habit_yawn" && Sprites.has("yawn_1") {
-            actAnim((1...4).map { "yawn_\($0)" }, rate: 1.6, say: say, for: secs, then: next)
+            actAnim((1...4).map { "yawn_\($0)" }, rate: 1.6, once: true, say: say, for: secs, then: next)
             return
         }
         if p == "habit_scratch" && Sprites.has("scratch_1") {
@@ -576,7 +587,7 @@ final class Pet {
             return
         }
         if p == "desk_stretch" && Sprites.has("stretch_1") {
-            actAnim((1...4).map { "stretch_\($0)" }, rate: 1.6, say: say, for: secs, then: next)
+            actAnim((1...4).map { "stretch_\($0)" }, rate: 1.6, once: true, say: say, for: secs, then: next)
             return
         }
         if p == "mood_purr" && Sprites.has("purr_1") {
@@ -584,12 +595,12 @@ final class Pet {
             return
         }
         if p == "sneeze" && Sprites.has("sneeze_1") {
-            actAnim((1...4).map { "sneeze_\($0)" }, rate: 2.4, say: say, for: secs, then: next)
+            actAnim((1...4).map { "sneeze_\($0)" }, rate: 2.4, once: true, say: say, for: secs, then: next)
             return
         }
         if p == "shock" && Sprites.has("shock_1") {
             triggerSquash(0.11, vel: 0.35)
-            actAnim((1...4).map { "shock_\($0)" }, rate: 2.2, say: say, for: secs, then: next)
+            actAnim((1...4).map { "shock_\($0)" }, rate: 2.2, once: true, say: say, for: secs, then: next)
             return
         }
         if p == "laugh" && Sprites.has("laugh_1") {
@@ -597,11 +608,19 @@ final class Pet {
             return
         }
         if p == "grumpy" && Sprites.has("grumpy_1") {
-            actAnim((1...4).map { "grumpy_\($0)" }, rate: 1.8, say: say, for: secs, then: next)
+            actAnim((1...4).map { "grumpy_\($0)" }, rate: 1.8, once: true, say: say, for: secs, then: next)
             return
         }
         if p == "sleepy" && Sprites.has("sleepy_1") {
-            actAnim((1...4).map { "sleepy_\($0)" }, rate: 1.6, say: say, for: secs, then: next)
+            actAnim((1...4).map { "sleepy_\($0)" }, rate: 1.6, once: true, say: say, for: secs, then: next)
+            return
+        }
+        if p == "habit_look" && Sprites.has("idle_look_left") {
+            // Looks one way, blinks, looks the other way, flicks her tail: real frames
+            // instead of mirroring her whole body back and forth.
+            let frames = Bool.random() ? ["idle_look_left", "idle_blink", "idle_look_right", "idle_tail"]
+                                       : ["idle_look_right", "idle_blink", "idle_look_left", "idle_tail"]
+            actAnim(frames, rate: 1.4, once: true, say: say, for: max(secs, 2.4), then: next)
             return
         }
         if p == "life_eat" && Sprites.has("life_eat_2") {
@@ -609,6 +628,7 @@ final class Pet {
             return
         }
         anim = []
+        animOnce = false
         spinning = false
         actStart = clock
         if p == "life_startled" { triggerSquash(0.11, vel: 0.35) }
@@ -641,8 +661,9 @@ final class Pet {
     }
 
     /// Like `act`, but flips through several frames.
-    private func actAnim(_ frames: [String], rate: Double, say: String?, for secs: Double, then next: (() -> Void)? = nil) {
+    private func actAnim(_ frames: [String], rate: Double, once: Bool = false, say: String?, for secs: Double, then next: (() -> Void)? = nil) {
         anim = frames
+        animOnce = once
         animRate = rate * KikoPace.multiplier
         spinning = false
         actStart = clock
@@ -672,7 +693,7 @@ final class Pet {
         if reacting {
             // The reaction just ended: start a fresh, unhurried roaming gap.
             reacting = false
-            nextReactAt = clock + .random(in: 10...15)
+            nextReactAt = clock + .random(in: 12...20) / KikoMovement.energy
             if wander { stroll() } else { settle() }
             return
         }
@@ -698,7 +719,8 @@ final class Pet {
         if tx < lo || tx > hi { tx = CGFloat.random(in: lo...hi) }
         tx = min(max(tx, lo), hi)
         guard abs(tx - foot.x) > unit * 0.35 else { settle(); return }
-        let runChance: Double = look == .charged ? 0.6 : 0.4
+        // Red pandas mostly amble; a run is a treat (more often when charged or Playful).
+        let runChance: Double = min(0.6, (look == .charged ? 0.3 : 0.15) * KikoMovement.energy)
         let run = !tooTired && look != .low && stats.energy > 25 && Double.random(in: 0..<1) < runChance
         walk(to: tx, run: run) { [weak self] in
             guard let self = self else { return }
@@ -811,7 +833,9 @@ final class Pet {
             }
             if clock >= nextBehavSeqAt {
                 nextBehavSeqAt = clock + Double.random(in: 20...30) / paceNow
-                switch Int.random(in: 0..<3) {
+                switch Int.random(in: 0..<(stats.hunger > 55 ? 5 : 4)) {
+                case 3: enqueue([("idle20_15", 1.3), (anchor, 0.35)])                    // happy tail-up, eyes closed
+                case 4: enqueue([("idle20_13", 1.1), (anchor, 0.35)])                    // a grumpy little paw lift
                 case 0: enqueue([("idle20_06", 0.2), ("idle20_19", 0.8), ("idle20_16", 0.4), (anchor, 0.3)])
                 case 1: enqueue([("idle20_11", 0.2), ("idle20_18", 1.2), ("idle20_20", 0.5), (anchor, 0.3)])
                 default: enqueue([("idle20_10", 0.3), ("idle20_14", 2.5), ("idle20_20", 0.8), (anchor, 0.3)])
@@ -825,7 +849,8 @@ final class Pet {
                 }
             } else if clock >= nextMicroSeqAt {
                 nextMicroSeqAt = clock + Double.random(in: 2...4) / paceNow
-                switch Int.random(in: 0..<4) {
+                switch Int.random(in: 0..<5) {
+                case 4: enqueue([("idle20_03", 0.3), (anchor, 0.3)])                     // ear twitch
                 case 0: enqueue([("idle20_02", 0.15), (anchor, 0.3), ("idle20_04", 0.4), (anchor, 0.3)])
                 case 1: enqueue([("idle20_08", 0.18), (anchor, 0.15), ("idle20_09", 0.18), (anchor, 0.3)])
                 case 2: enqueue([("idle20_11", 0.25), ("idle20_12", 0.3), (anchor, 0.3)])
@@ -1005,13 +1030,23 @@ final class Pet {
 
     // MARK: public actions (menu, alerts)
 
+    /// Dozes off (drowsy frames), curls up, sleeps, then wakes with a yawn and a stretch.
     func nap() {
-        if callBlocked { return }
+        if callBlocked || fallingAsleep || mode == .sleep { return }
         wake()
         sleptForIdle = false
+        fallingAsleep = true
+        act("sleepy", say: nil, for: 2.4) { [weak self] in self?.curlUp() }
+    }
+
+    private func curlUp() {
+        fallingAsleep = false
         stats.bump(\.naps)
-        enter(.sleep, for: 25, pose: "life_curl", say: "z z z", then: { [weak self] in
-            self?.act("desk_stretch", say: "*big stretch*", for: 2) { self?.idle() }
+        triggerSquash(-0.05)
+        enter(.sleep, for: 25, pose: "life_curl", say: KikoMovement.chatter("z z z"), then: { [weak self] in
+            self?.act("habit_yawn", say: nil, for: 1.9) {
+                self?.act("desk_stretch", say: KikoMovement.chatter("*big stretch*"), for: 2) { self?.idle() }
+            }
         })
     }
 
@@ -1098,6 +1133,15 @@ final class Pet {
     }
 
     private func wake() {
+        fallingAsleep = false
+        // Interrupted mid-air or up the bamboo, she has to be put back on the ground. Fade her
+        // in there instead of popping, so it reads as "she hopped down" rather than a teleport.
+        // (Stepped per frame in tick, not with an alpha animation, which the window server can drop.)
+        let snaps: Set<Mode> = [.climb, .branch, .slide, .hop, .fall, .hiding]
+        if snaps.contains(mode), !quiet, !meetingHidden {
+            snapFadeStart = clock
+            window.alphaValue = 0.15
+        }
         bambooTrip = false
         if leafGame.running { leafGame.stop() }
         if tugGame.running { tugGame.stop() }
@@ -1274,6 +1318,7 @@ final class Pet {
         dancing = true
         manualDance = manual
         danceStartedAt = clock
+        dancePatternBar = -1
         stats.bump(\.dances)
         mode = .dance
         pose = "desk_sit_sway"
@@ -1825,8 +1870,11 @@ final class Pet {
     private func decide() {
         if meeting { meetingIdle(); return }
         // Make sure she hops up onto a window regularly, even if she's feeling lazy.
-        if wander, ledge.window == nil, clock - lastWindowAt > 75,
+        if nextWindowTripAt == 0 { nextWindowTripAt = clock + KikoMovement.windowGap }
+        if nextButterflyAt == 0 { nextButterflyAt = clock + 300 }
+        if wander, ledge.window == nil, clock >= nextWindowTripAt,
            let w = windowLedges().randomElement() {
+            nextWindowTripAt = clock + KikoMovement.windowGap
             travel(to: w) { [weak self] in self?.arrivedOnWindow() }
             return
         }
@@ -1847,15 +1895,11 @@ final class Pet {
             return
         }
         let hour = Calendar.current.component(.hour, from: Date())
-        let late = hour >= 23 || hour < 6
+        let late = KikoMovement.isSleepyHour(hour)
         let sleepy = (look == .low && Int.random(in: 0..<2) == 0) || (late && Int.random(in: 0..<3) == 0)
         if sleepy {
             // Doze off visibly first, then curl up for the nap.
-            if Bool.random() {
-                act("sleepy", say: nil, for: 2.8) { [weak self] in self?.nap() }
-            } else {
-                nap()
-            }
+            nap()      // dozes off visibly first (see nap)
             return
         }
         if stats.energy < 30, Int.random(in: 0..<3) == 0 {
@@ -1868,7 +1912,9 @@ final class Pet {
         }
         guard wander else { idleMoment(); return }
         // Every so often she lets a butterfly loose all on her own.
-        if !butterflyGame.running, Double.random(in: 0..<1) < 0.07 {
+        if KikoMovement.allows(.butterflies), !butterflyGame.running, clock >= nextButterflyAt,
+           Double.random(in: 0..<1) < 0.05 * KikoMovement.energy {
+            nextButterflyAt = clock + Double.random(in: 600...900) / KikoMovement.energy
             startButterfly()
             return
         }
@@ -1877,20 +1923,30 @@ final class Pet {
     }
 
     private func decideOnGround() {
-        switch Double.random(in: 0..<1) {
-        case ..<0.52:
-            idleMoment()
-        case ..<0.70:
-            if let w = windowLedges().randomElement() {
-                travel(to: w) { [weak self] in self?.arrivedOnWindow() }
-            } else { idleMoment() }
-        case ..<0.80:
-            climbBamboo()
-        case ..<0.90:
-            peekFromScreenEdge()
-        default:
-            idle()                                  // she'd rather just keep roaming
+        // Weighted, so each choice can be switched off or made rarer in Settings → Movement.
+        var options: [(Double, () -> Void)] = [(0.55, { [weak self] in self?.idleMoment() })]
+        let windowWeight = KikoMovement.windowVisits >= 2 ? 0.14 : 0.05
+        if windowAdventures, let w = windowLedges().randomElement() {
+            options.append((windowWeight, { [weak self] in
+                guard let self = self else { return }
+                self.nextWindowTripAt = self.clock + KikoMovement.windowGap
+                self.travel(to: w) { [weak self] in self?.arrivedOnWindow() }
+            }))
         }
+        if KikoMovement.allows(.climbing) { options.append((0.08, { [weak self] in self?.climbBamboo() })) }
+        if KikoMovement.allows(.edgePeek) { options.append((0.07, { [weak self] in self?.peekFromScreenEdge() })) }
+        options.append((0.16, { [weak self] in self?.idle() }))     // she'd rather just keep roaming
+        pickWeighted(options)()
+    }
+
+    private func pickWeighted(_ options: [(Double, () -> Void)]) -> () -> Void {
+        let total = options.reduce(0) { $0 + $1.0 }
+        var r = Double.random(in: 0..<max(total, 0.0001))
+        for (w, f) in options {
+            if r < w { return f }
+            r -= w
+        }
+        return options.last?.1 ?? {}
     }
 
     private func peekFromScreenEdge() {
@@ -1901,7 +1957,7 @@ final class Pet {
                 guard let self = self else { return }
                 self.facingLeft = false
                 self.foot.x = self.area.minX + s.units.width * self.unit * 0.5 - 3   // her edge lines up with the screen edge
-                self.enter(.peek, for: .random(in: 4...6), pose: "desk_peek", say: nil, then: nil)
+                self.enter(.peek, for: .random(in: 2.5...3.8), pose: "desk_peek", say: nil, then: nil)
             }
         }
     }
@@ -1921,7 +1977,9 @@ final class Pet {
         case ..<0.90:
             travel(to: ground) { [weak self] in self?.idle() }
         default:
-            startHang(say: ["oops!", "whoa! help!", "slippery!"].randomElement()!)
+            if KikoMovement.allows(.slipping) {
+                startHang(say: ["oops!", "whoa! help!", "slippery!", "eep!"].randomElement()!)
+            } else { idleMoment() }
         }
     }
 
@@ -1957,33 +2015,47 @@ final class Pet {
 
     private func idleMoment() {
         // playtime (only on the ground, and only with energy to spare)
-        if ledge.window == nil && !tooTired && look != .low && Int.random(in: 0..<5) == 0 {
+        if KikoMovement.allows(.tailPlay), ledge.window == nil, !tooTired, look != .low,
+           Double.random(in: 0..<1) < 0.2 * KikoMovement.energy {
             let play = ["tail", "roll"].filter { $0 != lastPlay }.randomElement() ?? "roll"
-            lastPlay = play
-            if play == "tail" { chaseTail() } else { rollOver() }
-            return
+            if clock - (momentUsedAt["play." + play] ?? -999) > 240 {
+                lastPlay = play
+                momentUsedAt["play." + play] = clock
+                if play == "tail" { chaseTail() } else { rollOver() }
+                return
+            }
         }
         var moments: [(String, String?)] = [("life_groom", nil), ("desk_stretch", "mmmh"), ("desk_wave", "hi!"),
-                                             ("turn_front", nil), ("habit_look", "hm?"), ("habit_yawn", "*yaaawn*"),
-                                             ("habit_scratch", nil)]
-        if look == .charged { moments += [("mood_charged", "i'm full of energy! ⚡"), ("hop_3", "wheee! ⚡")] }
+                                             ("habit_look", "hm?"), ("habit_yawn", "*yaaawn*"),
+                                             ("habit_scratch", nil), ("mood_purr", nil)]
+        if look == .charged { moments += [("mood_charged", "i'm full of energy! ⚡"), ("jump", "wheee! ⚡")] }
         if look == .low { moments = [("mood_tired", "so sleepy… 🪫"), ("habit_yawn", "*yawn*"), ("life_groom", nil)] }
-        // Pick at random, but never play the same little moment twice in a row.
-        let choices = moments.filter { $0.0 != lastMomentPose }
-        let m = (choices.isEmpty ? moments : choices).randomElement()!
+        // Prefer moments she hasn't done for a while (90 s), never the same twice in a row.
+        let fresh = moments.filter { $0.0 != lastMomentPose && clock - (momentUsedAt[$0.0] ?? -999) > 90 }
+        let pool = fresh.isEmpty ? moments.filter { $0.0 != lastMomentPose } : fresh
+        let m = (pool.isEmpty ? moments : pool).randomElement()!
         lastMomentPose = m.0
-        act(m.0, say: m.1, for: .random(in: 2.2...3.5)) { [weak self] in self?.idle() }
+        momentUsedAt[m.0] = clock
+        let line = KikoMovement.chatter(m.1)
+        if m.0 == "jump" {
+            // A real little hop in place, not a mid-air frame held on the ground.
+            burst(.zap, 6)
+            view.bubble = line
+            hop(to: foot, landing: ledge) { [weak self] in self?.idle() }
+            return
+        }
+        act(m.0, say: line, for: .random(in: 2.2...3.5)) { [weak self] in self?.idle() }
     }
 
     /// Spots her own tail, spins after it, catches it and hugs it.
     private func chaseTail() {
-        act("play_look", say: "hm? my tail!", for: 0.9) { [weak self] in
+        act("play_look", say: KikoMovement.chatter(["hm? my tail!", "is that… my tail?", "tail! TAIL!"].randomElement()!), for: 0.9) { [weak self] in
             guard let self = self else { return }
             self.actAnim(["play_spin", "play_look"], rate: 2.4, say: nil, for: 1.8) {
                 // Spinning all that time leaves her dizzy: wobble through the
                 // two dizzy frames before catching her tail.
-                self.actAnim(["dizzi_1", "dizzi_2"], rate: 1.6, say: "so dizzy… 😵‍💫", for: 2.2) {
-                    self.act("play_hug", say: "got it! ♥", for: 2) { self.idle() }
+                self.actAnim(["dizzi_1", "dizzi_2"], rate: 1.6, say: KikoMovement.chatter(["so dizzy… 😵‍💫", "whoa… spinning…", "dizzy dizzy…"].randomElement()!), for: 2.2) {
+                    self.act("play_hug", say: KikoMovement.chatter(["got it! ♥", "gotcha! ♥", "mine! ♥"].randomElement()!), for: 2) { self.idle() }
                 }
                 self.spinning = false
             }
@@ -1995,7 +2067,7 @@ final class Pet {
     private func rollOver() {
         act("play_tip", say: nil, for: 0.5) { [weak self] in
             guard let self = self else { return }
-            self.act("play_back", say: "wheee ♥", for: 2) {
+            self.act("play_back", say: KikoMovement.chatter(["wheee ♥", "rolly rolly ♥", "hehe ♥"].randomElement()!), for: 2) {
                 self.act("play_up", say: nil, for: 0.8) { self.idle() }
             }
         }
@@ -2282,9 +2354,10 @@ final class Pet {
             let excite: CGFloat = mdist < unit * 1.7 ? max(0, 1 - mdist / (unit * 1.7)) : 0
             switch look {
             case .charged:
-                let chargedBreath = breathing(rate: 4.6, depth: 0.05, liftAmp: 1.6)
-                lift = abs(CGFloat(sin(clock * 4.2))) * 3 + chargedBreath.lift
-                poseSquash = chargedBreath.squash + CGFloat(sin(clock * 4.5)) * 0.015
+                // Charged: a little quicker, deeper breathing (no nonstop bouncing).
+                let chargedBreath = breathing(rate: 3.9, depth: 0.045, liftAmp: 1.4)
+                lift = chargedBreath.lift
+                poseSquash = chargedBreath.squash
             case .low:
                 let lowBreath = breathing(rate: 2.0, depth: 0.028, liftAmp: 0.6)
                 lift = lowBreath.lift
@@ -2296,7 +2369,7 @@ final class Pet {
                 lift = breath.lift + mdy * 0.012 * excite
                 poseSquash = breath.squash
                 // Slow, irregular postural drift instead of a perfect sine.
-                tilt = (CGFloat(sin(clock * 0.9)) + CGFloat(sin(clock * 0.37 + 1.2)) * 0.6) * 1.1
+                tilt = (CGFloat(sin(clock * 0.9)) + CGFloat(sin(clock * 0.37 + 1.2)) * 0.6) * 0.6
                 if pose == "dangle_1" {
                     lift = abs(CGFloat(sin(clock * 2.8))) * 1.8
                     tilt = CGFloat(sin(clock * 2.8)) * 3.2
@@ -2316,24 +2389,25 @@ final class Pet {
             // into each sit, then rescheduled well into the future if skipped.
             // Reactions join the pool when her state calls for them.
             if look != .low, clock >= nextMicroActAt {
-                nextMicroActAt = clock + Double.random(in: 16...26)
-                if clock - idleEnteredAt > 2.5, Double.random(in: 0..<1) < 0.55 {
+                nextMicroActAt = clock + Double.random(in: 30...50) / KikoMovement.energy
+                if clock - idleEnteredAt > 2.5, Double.random(in: 0..<1) < 0.45 {
                     var pool = ["habit_scratch", "habit_yawn", "desk_stretch", "habit_look", "idle_tilt", "sneeze"]
                     if stats.joy > 55 { pool.append("laugh") }
                     if stats.hunger > 55 { pool.append("grumpy") }
                     if stats.energy < 45 { pool.append("sleepy") }
-                    let pick = pool.randomElement()!
+                    let pick = pool.filter { $0 != lastMicroAct }.randomElement() ?? "habit_look"
+                    lastMicroAct = pick
                     let dur: Double = pick == "sleepy" ? 2.8 : (pick == "sneeze" ? 2.2 : 1.8)
                     act(pick, say: nil, for: dur) { [weak self] in self?.idle() }
                 }
             }
-            if look != .low {
+            if look != .low && KikoMovement.allows(.cursor) {
                 let dx = mdx, dist = mdist
                 if dist < unit * 2.2 && abs(dx) > unit * 0.25 {
                     let wantLeft = dx < 0
                     if wantLeft != facingLeft {
                         facingLeft = wantLeft
-                        triggerSquash(-0.03)
+                        triggerSquash(-0.015)
                     }
                 }
                 let peerDown = ledge.window != nil && mouseLoc.y < ledge.y - 8 && mouseLoc.y > ledge.y - unit * 1.8 && abs(dx) < unit * 1.2
@@ -2345,22 +2419,26 @@ final class Pet {
                     sprite = "dangle_2"
                     tilt = 2.5
                 } else if dist < unit * 0.95 && NSEvent.pressedMouseButtons == 0 && strokeTurns.isEmpty && !meeting &&
-                            clock - idleEnteredAt > 1.5 && clock - lastCursorReact > 12 {
+                            clock - idleEnteredAt > 1.5 && clock - lastCursorReact > 25 {
                     lastCursorReact = clock
                     nextReactAt = clock + .random(in: 10...15)
                     triggerSquash(0.06)
                     if ledge.window != nil {
                         if Bool.random() {
-                            act("desk_wave", say: ["hi!", "nice view!", "whatcha working on?"].randomElement()!, for: 1.7) { [weak self] in self?.idle() }
+                            act("desk_wave", say: KikoMovement.chatter(["hi!", "nice view!", "whatcha working on?", "oh, hello", "hehe 👀"].randomElement()!), for: 1.7) { [weak self] in self?.idle() }
                         } else {
-                            act("habit_look", say: "hm?", for: 1.6) { [weak self] in self?.idle() }
+                            act("habit_look", say: KikoMovement.chatter(["hm?", "what's up there?", "*sniff*"].randomElement()!), for: 1.6) { [weak self] in self?.idle() }
                         }
                     } else if Int.random(in: 0..<2) == 0 {
-                        act("habit_look", say: "hm?", for: 1.5) { [weak self] in self?.idle() }
+                        act("habit_look", say: KikoMovement.chatter(["hm?", "oh! hi", "what's that?", "*sniff sniff*"].randomElement()!), for: 1.5) { [weak self] in self?.idle() }
                     }
                 }
             }
-            if let t = weather.tempC, t < 2 { shake = CGFloat(sin(clock * 40)) * 0.8 }   // shivering
+            if let t = weather.tempC, t < 2 {
+                // Shivers come in short bursts, not a constant buzz.
+                if clock >= nextShiverAt { shiverUntil = clock + 1.1; nextShiverAt = clock + .random(in: 7...14) }
+                if clock < shiverUntil { shake = CGFloat(sin(clock * 22)) * 0.6 }
+            }
             if expired { idle() }
 
         case .walk:
@@ -2500,7 +2578,7 @@ final class Pet {
                     foot.x = bamboo.stalkX - unit * 0.2
                     foot.y = bamboo.stalkTop - unit * 0.55
                 } else {
-                    act("climb_1", say: "the view up here! 🎋", for: 2.2) { [weak self] in self?.startSlide() }
+                    act("climb_1", say: KikoMovement.chatter("the view up here! 🎋"), for: 1.3) { [weak self] in self?.startSlide() }
                 }
             }
 
@@ -2687,19 +2765,18 @@ final class Pet {
             if !sleptForIdle && expired { finish() }
 
         case .act:
-            if !anim.isEmpty { sprite = anim[Int((clock - actStart) * animRate) % anim.count] }
+            if !anim.isEmpty {
+                let i = Int((clock - actStart) * animRate)
+                sprite = anim[animOnce ? min(anim.count - 1, i) : i % anim.count]
+            }
             if pose == "desk_sit", anim.isEmpty {
                 // Sitting acts (e.g. tired lines) use the idle sequencer too.
                 sprite = idleSequenceSprite()
             }
-            if spinning { facingLeft = Int((clock - actStart) * 2.4 * paceNow) % 2 == 0 }
+            if spinning { facingLeft = Int((clock - actStart) * 1.6 * paceNow) % 2 == 0 }
             if pose == "play_back" {
                 lift = abs(CGFloat(sin(clock * 4.5))) * 3
                 tilt = CGFloat(sin(clock * 4.2)) * 6
-            }
-            if pose == "wave_1" {
-                tilt = CGFloat(sin(clock * 4)) * 3.5
-                if look == .charged { lift = abs(CGFloat(sin(clock * 3.5))) * 3 }
             }
             if pose == "life_eat" {
                 poseSquash = -0.025 * abs(CGFloat(sin(clock * 4.5)))
@@ -2708,24 +2785,14 @@ final class Pet {
             if pose == "yawn_1" {
                 poseSquash = CGFloat(sin(min(1, (clock - actStart) / 2.0) * .pi)) * 0.045
             }
-            if pose == "scratch_1" {
-                shake = CGFloat(sin(clock * 15)) * 0.9
-                tilt = -3
-            }
             if pose == "purr_1" {
-                poseSquash = CGFloat(sin(clock * 3)) * 0.018
-                tilt = CGFloat(sin(clock * 2.5)) * 1.5
-            }
-            if pose == "habit_look" {
-                facingLeft = Int((clock - actStart) * paceNow / 1.1) % 2 == 1
-                tilt = CGFloat(sin((clock - actStart) * 3)) * 2.0
+                poseSquash = CGFloat(sin(clock * 3)) * 0.008       // the frames carry the purr; just a hint of breath
             }
             if pose == "dizzi_1" {
                 // Swaying unsteadily while the dizzy frames alternate.
                 let wobble = clock - actStart
-                tilt = CGFloat(sin(wobble * 4.2)) * 3.5
-                lift = abs(CGFloat(sin(wobble * 2.1))) * 1.2
-                poseSquash = CGFloat(sin(wobble * 4.2)) * 0.018
+                tilt = CGFloat(sin(wobble * 3.2)) * 2.0
+                poseSquash = CGFloat(sin(wobble * 3.2)) * 0.01
             }
             if expired { finish() }
 
@@ -2734,7 +2801,13 @@ final class Pet {
             // 2 sway-right, 3 hop — one frame per beat.
             let beat = clock * 1.55 * paceNow
             let step = Int(beat)
-            let frame = step % 4
+            // A new little routine every 8 beats, so the dance doesn't loop like a GIF.
+            if step / 8 != dancePatternBar {
+                dancePatternBar = step / 8
+                let routines: [[Int]] = [[0, 1, 2, 1], [0, 1, 2, 3], [2, 1, 0, 1], [0, 0, 2, 2], [1, 3, 1, 3], [0, 1, 2, 3]]
+                dancePattern = routines.filter { $0 != dancePattern }.randomElement() ?? [0, 1, 2, 3]
+            }
+            let frame = dancePattern[step % 4]
             sprite = "dance_\(frame)"
             tilt = CGFloat(cos(beat * .pi / 2)) * 4
             facingLeft = (step / 8) % 2 == 1
@@ -2865,6 +2938,13 @@ final class Pet {
             break
         }
 
+        if snapFadeStart >= 0 {
+            let p = (clock - snapFadeStart) / 0.3
+            if quiet || meetingHidden || mode == .hidden { snapFadeStart = -1 }
+            else if p >= 1 { window.alphaValue = 1; snapFadeStart = -1 }
+            else { window.alphaValue = 0.15 + 0.85 * CGFloat(p) }
+        }
+
         let spr = Sprites.get(sprite)
         view.sprite = spr
         view.clipRect = clip
@@ -2876,16 +2956,17 @@ final class Pet {
         view.facingLeft = mode == .hiding ? hideFlip : (facingLeft && mode != .ball && mode != .climb && mode != .slide && mode != .branch && mode != .peek && mode != .peekOver && mode != .hang && mode != .tug)
         // Ease lift/tilt/shake toward this frame's targets so mode changes
         // don't snap her posture; rates are frame-rate independent.
-        smoothLift = damp(smoothLift, lift, dt: dt, rate: 24)
-        smoothTilt = damp(smoothTilt, tilt, dt: dt, rate: 13)
-        smoothShake = damp(smoothShake, shake, dt: dt, rate: 30)
+        // Reduce motion (Settings or macOS Accessibility) tones down the added wobble.
+        smoothLift = damp(smoothLift, lift * motionScale, dt: dt, rate: 24)
+        smoothTilt = damp(smoothTilt, tilt * motionScale, dt: dt, rate: 13)
+        smoothShake = damp(smoothShake, shake * motionScale, dt: dt, rate: 30)
         view.lift = smoothLift
         view.shake = smoothShake
         view.rotation = mode == .ball ? ballRot : 0
         if mode == .ball || mode == .hiding {
             view.scaleX = 1; view.scaleY = 1; view.tilt = 0
         } else {
-            let sy = max(0.75, min(1.25, 1 + squash + poseSquash))
+            let sy = max(0.75, min(1.25, 1 + (squash + poseSquash) * motionScale))
             view.scaleY = sy
             view.scaleX = 1 / sqrt(sy)
             view.tilt = smoothTilt
@@ -2939,6 +3020,7 @@ final class Pet {
 
     /// Twice a second: power, reminders, agent inbox, weather and away detection.
     private func slowChecks() {
+        motionScale = KikoMovement.reduceMotion ? 0.3 : 1
         // reminders
         for r in Reminders.takeDue() {
             NSSound(named: NSSound.Name("Glass"))?.play()
