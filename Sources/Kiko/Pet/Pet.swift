@@ -1155,12 +1155,16 @@ final class Pet {
         burst(.sparkle, 12)
         triggerSquash(0.09)
         noise(.chirp)
+        KikoPresence.shared.outOfHome = true      // she has stepped out of her Home picture
+        // If you grab her mid-way, the picture still comes back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { KikoPresence.shared.outOfHome = false }
         act("desk_wave", say: "hi! this is my home 🏡", for: 2.8) { [weak self] in
             guard let self = self else { return }
             self.act("turn_front", say: "see you down there!", for: 1.3) {
                 let x = min(max(r.midX + self.unit * 1.8, self.ground.minX), self.ground.maxX)
                 self.hop(to: CGPoint(x: x, y: self.ground.y), landing: self.ground) {
                     self.triggerSquash(-0.06)
+                    KikoPresence.shared.outOfHome = false   // landed: her picture comes back
                     self.act("desk_wave", say: "wheee! 🎋", for: 1.6) { self.idle() }
                 }
             }

@@ -233,3 +233,4 @@ Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` fa
 ## Entrance after the welcome guide (17 Dec, night)
 
 Finishing the guide opens Kiko Home, then `Pet.entrance(from:)` puts Kiko on top of the Home window (its ledge, so she rides along if it moves) with sparkles and a chirp: "hi! this is my home 🏡" → "see you down there!" → hops down to the ground → "wheee! 🎋". Skipped in full screen. The guide no longer calls `wave()` itself.
+- During the entrance, Kiko Home's picture swaps to `Art/scene_bamboo.png` (her empty bamboo spot, composed from decor_corner_left + decor_grass + decor_sprig) and fades back to her picture when she lands (`KikoPresence.shared.outOfHome`, 12 s safety reset). Placeholder for an animated Kiko in Home later.

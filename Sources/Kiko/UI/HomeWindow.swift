@@ -67,6 +67,7 @@ final class HomeModel: ObservableObject {
 // MARK: - The view
 
 private struct KikoHomeView: View {
+    @ObservedObject private var presence = KikoPresence.shared
     let pet: Pet
     @ObservedObject var model: HomeModel
     let onOpenSettings: () -> Void
@@ -158,8 +159,17 @@ private struct KikoHomeView: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 20) {
-                KikoArt(name: sleeping ? "scene_sleep" : "scene_sit", size: 136, fallback: "pawprint.fill")
-                    .frame(width: 150)
+                // While Kiko is out of her picture (her first hello), only her bamboo spot shows.
+                // A placeholder for an animated Kiko later.
+                ZStack {
+                    if presence.outOfHome {
+                        KikoArt(name: "scene_bamboo", size: 136, fallback: "leaf.fill").transition(.opacity)
+                    } else {
+                        KikoArt(name: sleeping ? "scene_sleep" : "scene_sit", size: 136, fallback: "pawprint.fill").transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.45), value: presence.outOfHome)
+                .frame(width: 150)
 
                 VStack(alignment: .leading, spacing: 11) {
                     KikoMeter(icon: "bolt.fill", label: "Energy", value: stats.energy, color: .kikoTerracotta)
@@ -311,4 +321,10 @@ private struct KikoHomeView: View {
         guard let d = Self.dayIn.date(from: key) else { return key.isEmpty ? "today" : key }
         return Self.dayOut.string(from: d)
     }
+}
+
+/// Whether Kiko has stepped out of her Home picture (during her first hello).
+final class KikoPresence: ObservableObject {
+    static let shared = KikoPresence()
+    @Published var outOfHome = false
 }
