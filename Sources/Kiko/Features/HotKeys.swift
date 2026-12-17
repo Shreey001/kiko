@@ -9,8 +9,11 @@ final class HotKeys {
     private var handler: EventHandlerRef?
 
     /// The shortcuts actually in use, for Settings (another app, such as Doki, may already own ⌥P / ⌥M).
-    static var recapLabel = "⌥P"
-    static var muteLabel = "⌥M"
+    static var recapLabel = "⌥⌘P"
+    static var muteLabel = "⌥⌘M"
+    /// For the Test lab: did macOS accept each shortcut, and has a press ever reached Kiko?
+    static var registered: [String: Bool] = [:]
+    static var presses = 0
 
     /// Registers the shortcut; returns false if another app already owns it.
     @discardableResult
@@ -34,7 +37,11 @@ final class HotKeys {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
             let id = hk.id
-            DispatchQueue.main.async { HotKeys.shared.actions[id]?() }
+            DispatchQueue.main.async {
+                HotKeys.presses += 1
+                NowPlaying.log("hotkey pressed id=\(id)")
+                HotKeys.shared.actions[id]?()
+            }
             return noErr
         }, 1, &spec, nil, &handler)
     }

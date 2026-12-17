@@ -1241,6 +1241,13 @@ final class Pet {
         if spoken { KikoVoice.shared.say(text) } else { SoundBoard.shared.play(urgent ? .startled : .alert) }
     }
 
+    /// A quick line from Kiko where she is (desktop or notch), without walking over.
+    func say(_ line: String) {
+        if quiet && notchLounge { notch.post(line, seconds: 2.5); return }
+        view.bubble = line
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in if self?.view.bubble == line { self?.view.bubble = nil } }
+    }
+
     /// Settings → "Show me" buttons.
     func testAgentUpdate() {
         incoming(NewsItem(source: "Claude Code", detail: "kiko", text: "Added one-click agent connections and taught Kiko to read notifications.",
@@ -1880,6 +1887,13 @@ final class Pet {
         case "reaction.sleepy":
             testReaction("sleepy", say: "*yawn* … 😴", for: 2.8)
             return
+        case "news.recap": recapNow()
+        case "news.agent": testAgentUpdate()
+        case "news.app": testAppUpdate()
+        case "news.keys":
+            let status = HotKeys.registered.map { "\($0.key) \($0.value ? "ready ✓" : "taken by another app ✗")" }.sorted().joined(separator: " · ")
+            let line = "\(status) · \(HotKeys.presses) press\(HotKeys.presses == 1 ? "" : "es") so far"
+            tell(line, urgent: false, seconds: 8, spoken: false)
         case "typing.demo":
             testTypingDemo()
             return

@@ -205,3 +205,4 @@ User: swipe to another desktop → desktop Kiko gone until restart, even after s
 ## Fix: ⌥P did nothing (17 Dec, night)
 
 Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` failed silently. `HotKeys.register` now returns whether it worked; AppDelegate falls back to ⌥⌘P / ⌥⌘M and Settings shows whichever is active (`HotKeys.recapLabel/muteLabel`). With nothing unread, the recap now says "no new notifications 🎋" instead of re-reading old ones.
+- Follow-up: defaults are now ⌥⌘P / ⌥⌘M (fallback ⌃⌥⌘). Test lab → UPDATES: recap, pretend agent update, pretend app notification, "Check my shortcuts" (registered ✓/✗ and how many presses reached Kiko; presses also go to the debug log). ⌥⌘M says "sounds on/off".

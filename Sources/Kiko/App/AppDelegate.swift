@@ -14,17 +14,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.start()
         installKeyboardShortcuts()
         // Anywhere on the Mac: ⌥P hear what you missed, ⌥M mute her sounds.
-        // If another app (Doki uses the same keys) already owns ⌥P / ⌥M, fall back to ⌥⌘P / ⌥⌘M.
-        let option = 2048, optionCommand = 2048 | 256
+        // ⌥⌘P recap, ⌥⌘M mute (plain ⌥P/⌥M clash with Doki and type π/µ). Fall back to ⌃⌥⌘ if taken.
+        let optionCommand = 2048 | 256, withControl = 2048 | 256 | 4096
         let recap: () -> Void = { [weak self] in self?.pet.recapNow() }
-        if !HotKeys.shared.register(keyCode: 35, modifiers: option, recap),
-           HotKeys.shared.register(keyCode: 35, modifiers: optionCommand, recap) { HotKeys.recapLabel = "⌥⌘P" }
-        let mute: () -> Void = {
+        var ok = HotKeys.shared.register(keyCode: 35, modifiers: optionCommand, recap)
+        if !ok, HotKeys.shared.register(keyCode: 35, modifiers: withControl, recap) { HotKeys.recapLabel = "⌃⌥⌘P"; ok = true }
+        HotKeys.registered[HotKeys.recapLabel] = ok
+        let mute: () -> Void = { [weak self] in
             KikoUpdates.sounds.toggle()
             if !KikoUpdates.sounds { SoundBoard.shared.stopAll() } else { SoundBoard.shared.play(.chirp) }
+            self?.pet.say(KikoUpdates.sounds ? "sounds on 🔊" : "shh… sounds off 🔇")
         }
-        if !HotKeys.shared.register(keyCode: 46, modifiers: option, mute),
-           HotKeys.shared.register(keyCode: 46, modifiers: optionCommand, mute) { HotKeys.muteLabel = "⌥⌘M" }
+        ok = HotKeys.shared.register(keyCode: 46, modifiers: optionCommand, mute)
+        if !ok, HotKeys.shared.register(keyCode: 46, modifiers: withControl, mute) { HotKeys.muteLabel = "⌃⌥⌘M"; ok = true }
+        HotKeys.registered[HotKeys.muteLabel] = ok
         pet.notch.onOpenSettings = { [weak self] page in
             self?.openSettings(page == "effects" ? .effects : .notch)
         }
@@ -326,6 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               ("Sleepy 😴", "reaction.sleepy"), ("Working on her laptop 💻", "typing.demo")])
         section("GAMES", [("Hide and seek", "game.hide"), ("Catch the leaves", "game.leaves"), ("Tug of war", "game.tug")])
         section("MUSIC", [("Dance to music", "media.dance"), ("Stop dancing", "media.dance.stop")])
+        section("UPDATES", [("Recap what I missed (\(HotKeys.recapLabel))", "news.recap"), ("Pretend agent update", "news.agent"),
+                            ("Pretend app notification", "news.app"), ("Check my shortcuts", "news.keys")])
         section("LASER POINTER", [("Start the laser toy", "laser.start"), ("Stop the laser toy", "laser.stop")])
         section("BUTTERFLY", [("Release a butterfly", "butterfly.start"), ("Shoo the butterfly away", "butterfly.stop")])
         section("FULLSCREEN NOTCH", [("Now Playing status", "notch.nowplaying"), ("Peek from the notch", "notch.show"), ("Fold the notch away", "notch.hide"),
