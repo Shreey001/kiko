@@ -212,3 +212,8 @@ Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` fa
 - Recap shortcut is now ⌥⌘R (keyCode 15), mute ⌥⌘M; fallback ⌃⌥⌘. Doki was uninstalled.
 - `Pet.brief(waking:)`: 9 s after launch (Kiko opens at login), and 6 s after waking from a sleep longer than 20 min: "good morning! 🎋 · 12° in London · next: Standup at 10:00 · 2 updates for you", then a recap of what's waiting (incl. agent reports that arrived while Kiko was off; the hooks keep writing to ~/.kiko/events). Setting: Notifications → "Brief when you start your Mac" (`KikoUpdates.startupBrief`, default on).
 - Speaker button at the top right of the menu's status card toggles sounds; posts `.kikoSoundsChanged` so Settings → Sound stays in sync.
+
+## Welcome guide redesign + sprite name fix (17 Dec, night)
+
+- `UI/WelcomeWindow.swift`: 600×540, 6 steps: Hi I'm Kiko → Her little life (6 tiles: trot, window swing, dance, snacks, games, naps) → She moves into your notch (mock music island + notes) → She keeps you posted (live Connect buttons per agent, Accessibility Allow with live status) → How she tells you (Summaries, Read aloud, Morning brief, Her sounds toggles + ⌥⌘R / ⌥⌘M keycaps) → Kiko is ready (menu bar face mock, open at login, Nepal note). Old "Zero Permissions"/leaf/copy-hooks copy gone.
+- Bug fix: the batch-2 edge-peek frames were named peek_1..4 and collided with the older notch peek_1..3 art (Sprites indexes by file name). Renamed to `Edge/edgepeek_1..4`; restored the original peek_1..3 entries in sprites.json. Keep sprite file names unique across folders.

@@ -140,7 +140,7 @@ enum Sprites {
     /// Sitting on a window edge swinging her legs (4-frame loop).
     static let swing: [String] = has("swing_1") ? (1...4).map { "swing_\($0)" } : []
     /// Peeking in from the left screen edge: ears, head, wave, smile.
-    static let peek: [String] = has("peek_1") ? (1...4).map { "peek_\($0)" } : []
+    static let peek: [String] = has("edgepeek_1") ? (1...4).map { "edgepeek_\($0)" } : []
 
     /// The menu bar glyph for a mood ("kiko", "sleep", "dance", "work") as a template image, with its @2x version.
     static func menuBarIcon(_ mood: String) -> NSImage? {
