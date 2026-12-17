@@ -169,6 +169,12 @@ private struct KikoHomeView: View {
                     }
                 }
                 .animation(.easeInOut(duration: 0.45), value: presence.outOfHome)
+                .background(GeometryReader { g in
+                    // Where the picture sits in the window, so Kiko can step out of exactly that spot.
+                    Color.clear
+                        .onAppear { presence.pictureFrame = g.frame(in: .global) }
+                        .onChange(of: g.frame(in: .global)) { presence.pictureFrame = $0 }
+                })
                 .frame(width: 150)
 
                 VStack(alignment: .leading, spacing: 11) {
@@ -327,4 +333,13 @@ private struct KikoHomeView: View {
 final class KikoPresence: ObservableObject {
     static let shared = KikoPresence()
     @Published var outOfHome = false
+    /// The Home picture's frame in the window's content (top-left origin), from SwiftUI.
+    var pictureFrame: CGRect = .zero
+
+    /// The picture's frame on screen, for the window it's in.
+    func pictureOnScreen(in window: NSWindow) -> CGRect? {
+        guard pictureFrame.width > 0, let content = window.contentView else { return nil }
+        let f = pictureFrame, h = content.bounds.height, w = window.frame
+        return CGRect(x: w.minX + f.minX, y: w.minY + (h - f.maxY), width: f.width, height: f.height)
+    }
 }
