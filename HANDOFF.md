@@ -206,3 +206,9 @@ User: swipe to another desktop → desktop Kiko gone until restart, even after s
 
 Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` failed silently. `HotKeys.register` now returns whether it worked; AppDelegate falls back to ⌥⌘P / ⌥⌘M and Settings shows whichever is active (`HotKeys.recapLabel/muteLabel`). With nothing unread, the recap now says "no new notifications 🎋" instead of re-reading old ones.
 - Follow-up: defaults are now ⌥⌘P / ⌥⌘M (fallback ⌃⌥⌘). Test lab → UPDATES: recap, pretend agent update, pretend app notification, "Check my shortcuts" (registered ✓/✗ and how many presses reached Kiko; presses also go to the debug log). ⌥⌘M says "sounds on/off".
+
+## ⌥⌘R recap, start-up brief, sound button (17 Dec, night)
+
+- Recap shortcut is now ⌥⌘R (keyCode 15), mute ⌥⌘M; fallback ⌃⌥⌘. Doki was uninstalled.
+- `Pet.brief(waking:)`: 9 s after launch (Kiko opens at login), and 6 s after waking from a sleep longer than 20 min: "good morning! 🎋 · 12° in London · next: Standup at 10:00 · 2 updates for you", then a recap of what's waiting (incl. agent reports that arrived while Kiko was off; the hooks keep writing to ~/.kiko/events). Setting: Notifications → "Brief when you start your Mac" (`KikoUpdates.startupBrief`, default on).
+- Speaker button at the top right of the menu's status card toggles sounds; posts `.kikoSoundsChanged` so Settings → Sound stays in sync.

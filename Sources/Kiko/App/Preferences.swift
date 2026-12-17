@@ -278,6 +278,13 @@ enum KikoUpdates {
         set { d.set(newValue, forKey: "kiko.updates.mutedApps") }
     }
 
+    /// When you start your Mac (or wake it after a while): a little hello with the weather,
+    /// your next event and anything that came in meanwhile.
+    static var startupBrief: Bool {
+        get { flag("kiko.updates.startupBrief", true) }
+        set { d.set(newValue, forKey: "kiko.updates.startupBrief") }
+    }
+
     /// Kiko's own noises: chirps, purrs, munching, snores.
     static var sounds: Bool {
         get { flag("kiko.sounds", true) }

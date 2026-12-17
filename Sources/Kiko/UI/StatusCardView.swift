@@ -21,6 +21,34 @@ final class StatusCardView: NSView {
         picture = Sprites.picture(asleep ? "scene_sleep" : (pet.tooTired ? "scene_apple" : "scene_sit"))
         battery = p.hasBattery ? (p.charging ? "Charging · \(p.percent)%" : "Battery · \(p.percent)%") : nil
         super.init(frame: NSRect(x: 0, y: 0, width: 300, height: battery == nil ? 66 : 80))
+        // Sounds on/off, right on the card.
+        soundButton.isBordered = false
+        soundButton.bezelStyle = .regularSquare
+        soundButton.imagePosition = .imageOnly
+        soundButton.contentTintColor = .secondaryLabelColor
+        soundButton.target = self
+        soundButton.action = #selector(toggleSound)
+        soundButton.frame = NSRect(x: bounds.maxX - 14 - 22, y: bounds.maxY - 31, width: 22, height: 20)
+        soundButton.autoresizingMask = [.minXMargin, .minYMargin]
+        addSubview(soundButton)
+        refreshSoundButton()
+    }
+
+    private let soundButton = NSButton()
+
+    private func refreshSoundButton() {
+        let on = KikoUpdates.sounds
+        soundButton.image = NSImage(systemSymbolName: on ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                                    accessibilityDescription: on ? "Sounds on" : "Sounds off")
+        soundButton.toolTip = on ? "Sounds on (⌥⌘M)" : "Sounds off (⌥⌘M)"
+        soundButton.contentTintColor = on ? KikoTheme.terracotta : .secondaryLabelColor
+    }
+
+    @objc private func toggleSound() {
+        KikoUpdates.sounds.toggle()
+        if KikoUpdates.sounds { SoundBoard.shared.play(.chirp) } else { SoundBoard.shared.stopAll() }
+        NotificationCenter.default.post(name: .kikoSoundsChanged, object: nil)
+        refreshSoundButton()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -49,7 +77,7 @@ final class StatusCardView: NSView {
         let moodAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
                                                         .foregroundColor: KikoTheme.terracotta]
         let mw = (mood as NSString).size(withAttributes: moodAttrs).width
-        (mood as NSString).draw(at: NSPoint(x: bounds.maxX - inset - 4 - mw, y: top + 1), withAttributes: moodAttrs)
+        (mood as NSString).draw(at: NSPoint(x: bounds.maxX - inset - 4 - 26 - mw, y: top + 1), withAttributes: moodAttrs)
 
         // Three bars, side by side.
         let bars: [(String, Double, NSColor)] = [("Full", full, KikoTheme.bamboo),

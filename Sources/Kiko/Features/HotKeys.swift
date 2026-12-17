@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// System-wide shortcuts that work in any app, without any permission: ⌥P recap, ⌥M mute.
+/// System-wide shortcuts that work in any app, without any permission: ⌥⌘R recap, ⌥⌘M mute.
 final class HotKeys {
     static let shared = HotKeys()
     private var actions: [UInt32: () -> Void] = [:]
@@ -9,7 +9,7 @@ final class HotKeys {
     private var handler: EventHandlerRef?
 
     /// The shortcuts actually in use, for Settings (another app, such as Doki, may already own ⌥P / ⌥M).
-    static var recapLabel = "⌥⌘P"
+    static var recapLabel = "⌥⌘R"
     static var muteLabel = "⌥⌘M"
     /// For the Test lab: did macOS accept each shortcut, and has a press ever reached Kiko?
     static var registered: [String: Bool] = [:]
@@ -45,4 +45,9 @@ final class HotKeys {
             return noErr
         }, 1, &spec, nil, &handler)
     }
+}
+
+extension Notification.Name {
+    /// Sounds were switched on or off (menu button, shortcut or Settings).
+    static let kikoSoundsChanged = Notification.Name("kikoSoundsChanged")
 }

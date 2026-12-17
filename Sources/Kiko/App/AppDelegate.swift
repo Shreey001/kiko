@@ -13,17 +13,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KikoPrefs.load(into: pet)
         pet.start()
         installKeyboardShortcuts()
-        // Anywhere on the Mac: ⌥P hear what you missed, ⌥M mute her sounds.
-        // ⌥⌘P recap, ⌥⌘M mute (plain ⌥P/⌥M clash with Doki and type π/µ). Fall back to ⌃⌥⌘ if taken.
+        // Anywhere on the Mac: ⌥⌘R hear what you missed, ⌥⌘M mute her sounds.
+        // ⌥⌘R recap, ⌥⌘M mute. Fall back to ⌃⌥⌘ if another app owns them.
         let optionCommand = 2048 | 256, withControl = 2048 | 256 | 4096
         let recap: () -> Void = { [weak self] in self?.pet.recapNow() }
-        var ok = HotKeys.shared.register(keyCode: 35, modifiers: optionCommand, recap)
-        if !ok, HotKeys.shared.register(keyCode: 35, modifiers: withControl, recap) { HotKeys.recapLabel = "⌃⌥⌘P"; ok = true }
+        var ok = HotKeys.shared.register(keyCode: 15, modifiers: optionCommand, recap)
+        if !ok, HotKeys.shared.register(keyCode: 15, modifiers: withControl, recap) { HotKeys.recapLabel = "⌃⌥⌘R"; ok = true }
         HotKeys.registered[HotKeys.recapLabel] = ok
         let mute: () -> Void = { [weak self] in
             KikoUpdates.sounds.toggle()
             if !KikoUpdates.sounds { SoundBoard.shared.stopAll() } else { SoundBoard.shared.play(.chirp) }
             self?.pet.say(KikoUpdates.sounds ? "sounds on 🔊" : "shh… sounds off 🔇")
+            NotificationCenter.default.post(name: .kikoSoundsChanged, object: nil)
         }
         ok = HotKeys.shared.register(keyCode: 46, modifiers: optionCommand, mute)
         if !ok, HotKeys.shared.register(keyCode: 46, modifiers: withControl, mute) { HotKeys.muteLabel = "⌃⌥⌘M"; ok = true }

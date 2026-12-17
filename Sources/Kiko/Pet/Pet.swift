@@ -326,6 +326,7 @@ final class Pet {
     private var newsBusyUntil: Double = 0
     private var wasAway = false
     private var nextSnoreAt: Double = 0
+    private var sleptAt: Date?
     private var lastHealAt: CFTimeInterval = 0
 
     // music and calls
@@ -421,6 +422,17 @@ final class Pet {
                                     needsYou: false, fromAgent: false))
         }
         appWatcher.start()
+        // A little brief right after you start your Mac (Kiko opens at login), and after waking it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in self?.brief(waking: false) }
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.sleptAt = Date()
+        }
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, let t = self.sleptAt, Date().timeIntervalSince(t) > 20 * 60 else { return }
+            self.sleptAt = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.brief(waking: true) }
+        }
         // Mini Kiko in the notch eats on her own; count it like a real snack.
         notch.onSnack = { [weak self] in self?.notchSnack() }
         // Clicked notch card: live stats plus Apple/Bamboo feeding.
@@ -1221,7 +1233,35 @@ final class Pet {
         if present { KikoNews.shared.markRead() }
     }
 
-    /// ⌥P: Kiko sums up what you missed (or the last few updates), out loud.
+    /// Start-up / wake brief: hello for the time of day, weather, next event, and what's waiting.
+    func brief(waking: Bool) {
+        guard KikoUpdates.startupBrief else { return }
+        let h = Calendar.current.component(.hour, from: Date())
+        var parts = [h < 12 ? "good morning! 🎋" : (h < 18 ? "good afternoon! 🎋" : "good evening! 🎋")]
+        if waking { parts[0] = "welcome back! 🎋" }
+        if let t = weather.tempC {
+            parts.append("\(Int(t.rounded()))°\(weather.city.map { " in \($0)" } ?? "")")
+        }
+        if KikoNotch.calendar, KikoCalendar.authorized { calendar.refresh() }
+        if KikoNotch.calendar, KikoCalendar.authorized, let e = calendar.next {
+            let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none
+            parts.append("next: \(e.title) at \(f.string(from: e.start))")
+        }
+        let waiting = KikoNews.shared.unread.count + newsQueue.count
+        if waiting > 0 { parts.append("\(waiting) update\(waiting == 1 ? "" : "s") for you") }
+        tell(parts.joined(separator: " · "), urgent: false, seconds: 9, spoken: KikoUpdates.readAloud)
+        newsBusyUntil = clock + 9.5
+        // Then the updates themselves, summed up.
+        if waiting > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                guard let self = self else { return }
+                self.newsQueue.removeAll()
+                self.recapNow(spoken: KikoUpdates.readAloud)
+            }
+        }
+    }
+
+    /// ⌥⌘R: Kiko sums up what you missed (or the last few updates), out loud.
     func recapNow(spoken: Bool = true) {
         let news = KikoNews.shared
         let items = news.unread

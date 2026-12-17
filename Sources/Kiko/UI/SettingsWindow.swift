@@ -543,6 +543,7 @@ private struct NotificationsTab: View {
     @State private var on = KikoUpdates.appAlerts
     @State private var summaries = KikoUpdates.summaries
     @State private var readAloud = KikoUpdates.readAloud
+    @State private var startupBrief = KikoUpdates.startupBrief
     @State private var muted = Set(KikoUpdates.mutedApps)
     @State private var known = KikoUpdates.knownApps
     private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
@@ -571,6 +572,10 @@ private struct NotificationsTab: View {
                     RowLabel(title: "Read aloud", hint: "Says it out loud with your Mac's voice. Off: she just squeaks.")
                 }
                 .onChange(of: readAloud) { KikoUpdates.readAloud = $0 }
+                Toggle(isOn: $startupBrief) {
+                    RowLabel(title: "Brief when you start your Mac", hint: "A hello with the weather, your next event and anything waiting. Also after waking it from a long sleep.")
+                }
+                .onChange(of: startupBrief) { KikoUpdates.startupBrief = $0 }
                 HStack {
                     RowLabel(title: "Hear what you missed", hint: "Press \(HotKeys.recapLabel) anywhere and Kiko sums it up for you.")
                     Spacer()
@@ -661,6 +666,7 @@ private struct SoundTab: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(NotificationCenter.default.publisher(for: .kikoSoundsChanged)) { _ in on = KikoUpdates.sounds }
     }
 
     private func label(_ v: AVSpeechSynthesisVoice) -> String {
