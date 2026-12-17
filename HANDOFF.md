@@ -141,7 +141,7 @@ Music wings: left = poster + song title (truncated to at most half the notch's w
 
 ## Music wing v3 (17 Dec, night)
 
-Back to small wings: music wings are a fixed 70 pt each side of the notch (`musicWingWidth`). Left = poster + the song's elapsed time (ticking, dimmed while paused); no title. Right = Kiko dance-walking across the whole wing (sits while paused), with sparks.
+Back to small wings: music wings are a fixed 50 pt each side (was 70) of the notch (`musicWingWidth`). Left = poster + the song's elapsed time (ticking, dimmed while paused); no title. Right = Kiko dance-walking across the whole wing (sits while paused), with sparks.
 
 ## Timer controls (17 Dec, night)
 

@@ -689,8 +689,8 @@ private final class NotchView: NSView {
     private static let wingWidth: CGFloat = 40
     /// Music wings: poster + song time on the left; the right wing (same width, so the
     /// island stays centred) is Kiko's dance floor.
-    private static let musicWingWidth: CGFloat = 70
-    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+    private static let musicWingWidth: CGFloat = 50
+    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
 
     /// Where the island wants to be; springs chase this every frame.
     private func targetSize() -> CGSize {
@@ -2139,8 +2139,8 @@ private final class NotchView: NSView {
         switch w {
         case .music:
             // Left wing: poster.
-            let artSide = min(side, 20)
-            let art = NSRect(x: island.minX + 8, y: island.midY - artSide / 2, width: artSide, height: artSide)
+            let artSide = min(side, 17)
+            let art = NSRect(x: island.minX + 5, y: island.midY - artSide / 2, width: artSide, height: artSide)
             drawArtwork(track?.artwork, in: art, radius: 6, alpha: alpha)
             // Then the song's time, ticking along.
             if let t = track, t.duration > 0 {
@@ -2148,12 +2148,12 @@ private final class NotchView: NSView {
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: Self.timeFont, .foregroundColor: NSColor(calibratedWhite: music ? 0.95 : 0.6, alpha: alpha)]
                 let size = text.size(withAttributes: attrs)
-                let maxX = island.minX + wingW - 6
-                text.draw(at: NSPoint(x: max(art.maxX + 3, min(art.maxX + 5, maxX - size.width)), y: island.midY - size.height / 2), withAttributes: attrs)
+                let maxX = island.minX + wingW - 2
+                text.draw(at: NSPoint(x: max(art.maxX + 2, min(art.maxX + 3, maxX - size.width)), y: island.midY - size.height / 2), withAttributes: attrs)
             }
 
             // Right wing: Kiko dances her way back and forth across it (sits while paused).
-            let floorMin = island.maxX - wingW + 4, floorMax = island.maxX - 6
+            let floorMin = island.maxX - wingW + 2, floorMax = island.maxX - 4
             let wingBeat = Int(time * 1.55 * paceNow)
             let sprite: Sprite = music ? Sprites.get(Sprites.danceFrame(beat: wingBeat)) : (isBlinking() ? sitBlink : sit)
             let h = island.height - 5
