@@ -3,23 +3,14 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pet: Pet!
     private var status: NSStatusItem!
-    private var statsWindow: StatsWindow?
     private var welcomeWindow: WelcomeWindow?
     private var homeWindow: HomeWindow?
-    private let sizes: [(String, CGFloat)] = [("Extra Small", 70), ("Small", 95), ("Medium", 130), ("Large", 170)]
+    private var settingsWindow: SettingsWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentInbox.prepare()
-        let saved = UserDefaults.standard.double(forKey: "kiko.size")
-        pet = Pet(unit: saved > 0 ? CGFloat(saved) : 130)
-        pet.wander = UserDefaults.standard.object(forKey: "kiko.wander") as? Bool ?? true
-        pet.stayIdle = UserDefaults.standard.object(forKey: "kiko.stayIdle") as? Bool ?? false
-        pet.windowAdventures = UserDefaults.standard.object(forKey: "kiko.windows") as? Bool ?? true
-        pet.festivals = UserDefaults.standard.object(forKey: "kiko.festivals") as? Bool ?? true
-        pet.musicDances = UserDefaults.standard.object(forKey: "kiko.music") as? Bool ?? true
-        pet.snowEnabled = UserDefaults.standard.object(forKey: "kiko.snow") as? Bool ?? false
-        pet.notchLounge = UserDefaults.standard.object(forKey: "kiko.notch") as? Bool ?? true
-        pet.callBehavior = CallBehavior(rawValue: UserDefaults.standard.string(forKey: "kiko.calls") ?? "") ?? .quiet
+        pet = Pet(unit: KikoPrefs.savedSize)
+        KikoPrefs.load(into: pet)
         pet.start()
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -48,158 +39,176 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: building the menu
 
     /// Fills a menu with everything Kiko can do. Used for the menu bar and for right-clicking Kiko.
+    /// Kept short on purpose: everyday things on top, the rest one level down, settings in their own window.
+    /// Hold Option while opening it to see the test lab.
     private func fill(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.autoenablesItems = false
-        let s = pet.stats
-        let header = NSMenuItem(title: "Kiko", action: nil, keyEquivalent: "")
-        header.attributedTitle = NSAttributedString(string: "Kiko  🎋  \(moodWord)", attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
-        header.isEnabled = false
-        menu.addItem(header)
-        menu.addItem(info("full    \(dots(100 - s.hunger))"))
-        menu.addItem(info("joy     \(dots(s.joy))"))
-        menu.addItem(info("energy  \(dots(s.energy))\(powerNote)"))
-        menu.addItem(item("Kiko's day…", "chart.bar.fill", #selector(showStats), "s"))
-        menu.addItem(item("Welcome guide 🎋", "sparkles", #selector(showWelcome), ""))
-        menu.addItem(item("Kiko Home…", "house.fill", #selector(showHome), "h"))
+
+        let card = NSMenuItem()
+        card.view = StatusCardView(pet: pet, mood: moodWord)
+        menu.addItem(card)
         menu.addItem(.separator())
 
         if pet.isHidden {
             menu.addItem(item("Show Kiko", "pawprint.fill", #selector(showKiko), "k"))
-            menu.addItem(item("Kiko's day…", "chart.bar.fill", #selector(showStats), "s"))
-            addReminderItems(menu)
+            menu.addItem(focusAndReminders())
             menu.addItem(.separator())
-            menu.addItem(item("Quit Kiko", "power", #selector(quit), "q"))
+            addWindowItems(menu)
             return
         }
 
-        menu.addItem(item(pet.tooTired ? "Feed bamboo  ← Kiko needs energy!" : "Feed bamboo", "leaf.fill", #selector(feed), "f"))
-        menu.addItem(item("Give an apple 🍎", "fork.knife", #selector(apple), ""))
-        menu.addItem(item("Climb the bamboo", "arrow.up.to.line", #selector(climb), ""))
-        menu.addItem(item("Nap time", "moon.zzz.fill", #selector(nap), "n"))
-        menu.addItem(item("Wave hello", "hand.wave.fill", #selector(wave), ""))
-        menu.addItem(item("Dance 🎶", "music.note", #selector(dance), ""))
-        menu.addItem(item("Come here", "figure.walk", #selector(comeHere), "c"))
-        let idleHere = item("Idle here 🎋", "hand.raised.fill", #selector(toggleStayIdle), "")
-        idleHere.state = pet.stayIdle ? .on : .off
-        idleHere.toolTip = "She stays where she is (or where you drop her) and just sits reacting — turn off to let her roam again."
-        menu.addItem(idleHere)
-
-        let games = NSMenuItem(title: "Play a game", action: nil, keyEquivalent: "")
-        games.image = symbol("gamecontroller.fill")
-        let gm = NSMenu()
-        gm.addItem(item("Catch the falling leaves 🍃", "hand.tap.fill", #selector(leafGame), ""))
-        gm.addItem(item("Hide and seek 🙈", "eye.fill", #selector(hideSeek), ""))
-        gm.addItem(item("Tug of war 💪", "hand.raised.fill", #selector(tugGame), ""))
-        let laser = item("Laser pointer toy 🔴", "circle.fill", #selector(toggleLaser), "")
-        laser.state = pet.laserRunning ? .on : .off
-        gm.addItem(laser)
-        let butterfly = item("Butterfly flutter 🦋", "bird.fill", #selector(toggleButterfly), "")
-        butterfly.state = pet.butterflyRunning ? .on : .off
-        gm.addItem(butterfly)
-        games.submenu = gm
-        menu.addItem(games)
+        let feed = item("Feed bamboo", "leaf.fill", #selector(feed), "f")
+        if pet.tooTired { feed.attributedTitle = twoLine("Feed bamboo", "She's out of energy") }
+        menu.addItem(feed)
+        menu.addItem(doSomething())
+        menu.addItem(play())
+        menu.addItem(focusAndReminders())
         menu.addItem(.separator())
 
-        addReminderItems(menu)
+        let stay = item("Stay here", "pin.fill", #selector(toggleStayIdle), "")
+        stay.state = pet.stayIdle ? .on : .off
+        stay.toolTip = "She stays where she is (or where you drop her) and just sits reacting. Turn off to let her roam again."
+        menu.addItem(stay)
+        menu.addItem(item("Hide Kiko", "eye.slash", #selector(hideKiko), "k"))
+        menu.addItem(item("Hide for an hour", "clock", #selector(hideHour), ""))
         menu.addItem(.separator())
-
-        menu.addItem(item("Tell me a red panda fact", "lightbulb.fill", #selector(fact), ""))
-        menu.addItem(item("Help real red pandas 🧡", "heart.fill", #selector(help), ""))
-        menu.addItem(.separator())
-
-        menu.addItem(item("Hide Kiko", "eye.slash.fill", #selector(hideKiko), "k"))
-        menu.addItem(item("Hide for 1 hour", "clock.fill", #selector(hideHour), ""))
-
-        // Important settings live on the outer menu, one click away.
-        menu.addItem(.separator())
-        let snow = item("Snow effects ❄️", "snowflake", #selector(toggleSnow), "")
-        snow.state = pet.snowEnabled ? .on : .off
-        snow.toolTip = "Off by default: no snow in winter or from real weather. Turn on to bring back snowfall."
-        menu.addItem(snow)
-        let focusTitle: String = {
-            let s = Int(ceil(pet.notch.focusRemaining))
-            let clock = String(format: "%d:%02d", s / 60, s % 60)
-            if pet.notch.isFocusRunning { return "Focus \(clock) — tap to pause 🎋" }
-            if pet.notch.focusRemaining < pet.notch.focusTotalSeconds - 0.5 { return "Focus paused \(clock) — tap to resume" }
-            return "Start 25-min focus 🎋"
-        }()
-        let focus = item(focusTitle, "timer", #selector(toggleFocus), "")
-        focus.state = pet.notch.isFocusRunning ? .on : .off
-        menu.addItem(focus)
-        let sizeItem = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
-        sizeItem.image = symbol("textformat.size")
-        let sizeMenu = NSMenu()
-        for (i, (name, value)) in sizes.enumerated() {
-            let it = item(name, nil, #selector(setSize(_:)), "")
-            it.tag = i
-            it.state = abs(pet.unit - value) < 1 ? .on : .off
-            sizeMenu.addItem(it)
-        }
-        sizeItem.submenu = sizeMenu
-        menu.addItem(sizeItem)
-        let paceItem = NSMenuItem(title: "Animation pace", action: nil, keyEquivalent: "")
-        paceItem.image = symbol("tortoise.fill")
-        let paceMenu = NSMenu()
-        for (i, (name, value)) in KikoPace.values.enumerated() {
-            let it = item(name, nil, #selector(setPace(_:)), "")
-            it.tag = i
-            it.state = abs(KikoPace.multiplier - value) < 0.05 ? .on : .off
-            paceMenu.addItem(it)
-        }
-        paceItem.submenu = paceMenu
-        menu.addItem(paceItem)
-        menu.addItem(.separator())
-
-        let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
-        settings.image = symbol("gearshape.fill")
-        let sm = NSMenu()
-        let wander = item("Wander around on her own", "pawprint.fill", #selector(toggleWander), "")
-        wander.state = pet.wander ? .on : .off
-        sm.addItem(wander)
-        let windows = item("Climb on my windows", "macwindow", #selector(toggleWindows), "")
-        windows.state = pet.windowAdventures ? .on : .off
-        sm.addItem(windows)
-        let fest = item("Festive effects (Christmas, New Year…)", "sparkles", #selector(toggleFestivals), "")
-        fest.state = pet.festivals ? .on : .off
-        sm.addItem(fest)
-        let music = item("Dance when music plays 🎵", "music.note", #selector(toggleMusic), "")
-        music.state = pet.musicDances ? .on : .off
-        sm.addItem(music)
-        let notch = item("Wait in the notch when fullscreen", "menubar.rectangle", #selector(toggleNotch), "")
-        notch.state = pet.notchLounge ? .on : .off
-        notch.toolTip = "A miniature Kiko waits in a small black island at the top of the screen, plays, hides and shows alerts there. Click the island to open her bigger card with stats, and feed her an apple or bamboo."
-        sm.addItem(notch)
-        let calls = NSMenuItem(title: "During calls (mic/camera)", action: nil, keyEquivalent: "")
-        calls.image = symbol("video.fill")
-        let cm = NSMenu()
-        for b in CallBehavior.allCases {
-            let it = item(b.title, nil, #selector(setCallBehavior(_:)), "")
-            it.representedObject = b.rawValue
-            it.state = pet.callBehavior == b ? .on : .off
-            it.toolTip = b.hint
-            cm.addItem(it)
-        }
-        calls.submenu = cm
-        sm.addItem(calls)
-        let cityTitle = pet.weather.city.map { "Weather city: \($0)…" } ?? "Set my city for weather…"
-        sm.addItem(item(cityTitle, "cloud.sun.fill", #selector(setCity), ""))
-        sm.addItem(.separator())
-        sm.addItem(item("Agent alerts: send a test", "bolt.fill", #selector(testAlert), ""))
-        sm.addItem(item("Agent alerts: copy Claude Code hooks", "doc.on.clipboard", #selector(copyHooks), ""))
-        sm.addItem(item("Agent alerts: open inbox folder", "folder", #selector(openInbox), ""))
-        settings.submenu = sm
-        menu.addItem(settings)
-
-        menu.addItem(testLab())
-
-        menu.addItem(.separator())
-        menu.addItem(item("Quit Kiko", "power", #selector(quit), "q"))
+        addWindowItems(menu)
     }
 
-    /// 🧪 Every behaviour on demand, plus pretend battery, weather and festivals.
+    /// Home, settings, red pandas, the hidden test lab, and quit: the bottom of every menu.
+    private func addWindowItems(_ menu: NSMenu) {
+        menu.addItem(item("Kiko Home", "house", #selector(showHome), "h"))
+        menu.addItem(item("Her day", "chart.bar", #selector(showStats), "d"))
+        menu.addItem(item("Settings…", "gearshape", #selector(showSettings), ","))
+        menu.addItem(item("Help real red pandas", "heart", #selector(help), ""))
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(.separator())
+            menu.addItem(testLab())
+        }
+        menu.addItem(.separator())
+        menu.addItem(item("Quit Kiko", nil, #selector(quit), "q"))
+    }
+
+    private func doSomething() -> NSMenuItem {
+        submenu("Do something", "pawprint", [
+            item("Give an apple", "applelogo", #selector(apple), ""),
+            item("Climb the bamboo", "arrow.up.to.line", #selector(climb), ""),
+            item("Take a nap", "moon.zzz", #selector(nap), "n"),
+            item("Wave hello", "hand.wave", #selector(wave), ""),
+            item("Dance", "music.note", #selector(dance), ""),
+            item("Come here", "figure.walk", #selector(comeHere), "c"),
+            .separator(),
+            item("Tell me a red panda fact", "lightbulb", #selector(fact), "")
+        ])
+    }
+
+    private func play() -> NSMenuItem {
+        let laser = item("Laser pointer", "circle.circle", #selector(toggleLaser), "")
+        laser.state = pet.laserRunning ? .on : .off
+        let butterfly = item("Butterfly", "ladybug", #selector(toggleButterfly), "")
+        butterfly.state = pet.butterflyRunning ? .on : .off
+        return submenu("Play", "gamecontroller", [
+            item("Catch the falling leaves", "leaf", #selector(leafGame), ""),
+            item("Hide and seek", "eye", #selector(hideSeek), ""),
+            item("Tug of war", "hand.raised", #selector(tugGame), ""),
+            .separator(),
+            laser,
+            butterfly
+        ])
+    }
+
+    private func focusAndReminders() -> NSMenuItem {
+        let n = pet.notch
+        let s = Int(ceil(n.focusRemaining))
+        let clock = String(format: "%d:%02d", s / 60, s % 60)
+        let focusTitle: String
+        if n.isFocusRunning { focusTitle = "Pause focus (\(clock) left)" }
+        else if n.focusRemaining < n.focusTotalSeconds - 0.5 { focusTitle = "Resume focus (\(clock) left)" }
+        else { focusTitle = "Start a 25-minute focus" }
+        let focus = item(focusTitle, "timer", #selector(toggleFocus), "")
+        focus.state = n.isFocusRunning ? .on : .off
+
+        var items: [NSMenuItem] = [focus, .separator(), item("Remind me…", "alarm", #selector(remindMe), "r")]
+        let upcoming = Reminders.all
+        if !upcoming.isEmpty {
+            let f = DateFormatter()
+            f.timeStyle = .short
+            f.dateStyle = Calendar.current.isDateInToday(upcoming.last!.due) ? .none : .short
+            items.append(.separator())
+            items.append(sectionHeader("Upcoming · click to cancel"))
+            for r in upcoming {
+                let it = item("\(f.string(from: r.due))  \(r.text)", "xmark.circle", #selector(cancelReminder(_:)), "")
+                it.representedObject = r.id.uuidString
+                items.append(it)
+            }
+        }
+        let parent = submenu(n.isFocusRunning ? "Focus · \(clock)" : "Focus and reminders", "timer", items)
+        return parent
+    }
+
+    // MARK: menu helpers
+
+    private func submenu(_ title: String, _ icon: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        parent.image = symbol(icon)
+        let m = NSMenu()
+        m.autoenablesItems = false
+        items.forEach { m.addItem($0) }
+        parent.submenu = m
+        return parent
+    }
+
+    private func sectionHeader(_ title: String) -> NSMenuItem {
+        let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        it.attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor])
+        it.isEnabled = false
+        return it
+    }
+
+    /// A title with a quieter second line under it.
+    private func twoLine(_ title: String, _ note: String) -> NSAttributedString {
+        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
+        s.append(NSAttributedString(string: "\n" + note, attributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: KikoTheme.terracotta]))
+        return s
+    }
+
+    private func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+
+    private func item(_ title: String, _ icon: String?, _ action: Selector, _ key: String) -> NSMenuItem {
+        let it = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        it.target = self
+        it.isEnabled = true
+        if let icon = icon { it.image = symbol(icon) }
+        return it
+    }
+
+    /// One or two words for how Kiko is right now, shown in the status card.
+    private var moodWord: String {
+        let s = pet.stats
+        if pet.tooTired { return "Out of energy" }
+        if pet.meeting { return "Quiet, you're on a call" }
+        if pet.mode == .dance { return "Dancing" }
+        if pet.laserRunning { return "Chasing the laser" }
+        if pet.butterflyRunning { return "Chasing a butterfly" }
+        if pet.mode == .sleep || pet.mode == .branch { return "Sleeping" }
+        if pet.look == .charged { return "Charged up" }
+        if pet.look == .low { return "Low battery" }
+        if s.hunger > 80 { return "Hungry" }
+        if s.energy < 25 { return "Sleepy" }
+        if s.joy > 75 { return "Happy" }
+        return "Curious"
+    }
+
+    /// Every behaviour on demand (hold Option while opening the menu), plus pretend battery, weather and festivals.
     private func testLab() -> NSMenuItem {
-        let lab = NSMenuItem(title: "🧪 Test lab", action: nil, keyEquivalent: "")
+        let lab = NSMenuItem(title: "Test lab", action: nil, keyEquivalent: "")
         lab.image = symbol("flask.fill")
         let m = NSMenu()
         m.autoenablesItems = false
@@ -256,76 +265,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.test(id)
     }
 
-    private func addReminderItems(_ menu: NSMenu) {
-        menu.addItem(item("Remind me…", "alarm.fill", #selector(remindMe), "r"))
-        let upcoming = Reminders.all
-        if !upcoming.isEmpty {
-            let f = DateFormatter()
-            f.timeStyle = .short
-            f.dateStyle = Calendar.current.isDateInToday(upcoming.last!.due) ? .none : .short
-            let parent = NSMenuItem(title: "Upcoming reminders (\(upcoming.count))", action: nil, keyEquivalent: "")
-            parent.image = symbol("list.bullet")
-            let sub = NSMenu()
-            for r in upcoming {
-                let it = item("\(f.string(from: r.due)) · \(r.text)  — cancel", "xmark.circle", #selector(cancelReminder(_:)), "")
-                it.representedObject = r.id.uuidString
-                sub.addItem(it)
-            }
-            parent.submenu = sub
-            menu.addItem(parent)
-        }
-    }
-
-    private var moodWord: String {
-        let s = pet.stats
-        if pet.tooTired { return "out of energy — feed me 🎋" }
-        if pet.meeting { return "quiet — you're on a call 🤫" }
-        if pet.mode == .dance { return "dancing 🎶" }
-        if pet.laserRunning { return "chasing the laser 🔴" }
-        if pet.butterflyRunning { return "chasing a butterfly 🦋" }
-        if pet.mode == .sleep || pet.mode == .branch { return "sleeping" }
-        if pet.look == .charged { return "charged up ⚡" }
-        if pet.look == .low { return "low battery 🪫" }
-        if s.hunger > 80 { return "hungry" }
-        if s.energy < 25 { return "sleepy" }
-        if s.joy > 75 { return "happy" }
-        return "curious"
-    }
-
-    private var powerNote: String {
-        let p = pet.power
-        guard p.hasBattery else { return "" }
-        return p.charging ? "  ⚡\(p.percent)%" : "  🔋\(p.percent)%"
-    }
-
-    private func dots(_ v: Double) -> String {
-        let n = Int((v / 20).rounded())
-        return String(repeating: "●", count: n) + String(repeating: "○", count: 5 - n)
-    }
-
-    private func info(_ t: String) -> NSMenuItem {
-        let it = NSMenuItem(title: t, action: nil, keyEquivalent: "")
-        it.attributedTitle = NSAttributedString(string: t, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
-                                                                        .foregroundColor: NSColor.secondaryLabelColor])
-        it.isEnabled = false
-        return it
-    }
-
-    private func symbol(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)
-    }
-
-    private func item(_ title: String, _ icon: String?, _ action: Selector, _ key: String) -> NSMenuItem {
-        let it = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        it.target = self
-        it.isEnabled = true
-        if let icon = icon { it.image = symbol(icon) }
-        return it
-    }
-
     // MARK: actions
 
-    @objc private func noop() {}
     @objc private func feed() { pet.feed() }
     @objc private func apple() { pet.apple() }
     @objc private func climb() { pet.climbBamboo(fast: true) }
@@ -343,6 +284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func hideKiko() { pet.hide() }
     @objc private func hideHour() { pet.hide(for: 60) }
     @objc private func showKiko() { pet.show() }
+    @objc private func toggleFocus() { pet.notch.toggleFocus() }
+    @objc private func toggleStayIdle() { KikoPrefs.setStayIdle(pet, !pet.stayIdle) }
+    @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func showWelcome() {
         if welcomeWindow == nil {
@@ -353,89 +297,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         welcomeWindow?.present()
     }
 
-    @objc private func showHome() {
-        if homeWindow == nil {
-            homeWindow = HomeWindow(pet: pet) { [weak self] in
-                self?.showStats()
-            }
-        }
-        homeWindow?.present()
-    }
+    @objc private func showHome() { openHome(.overview) }
 
+    /// "Her day" opens Kiko Home on the Today tab.
     @objc private func showStats() {
         pet.refreshStatsDay()
-        if statsWindow == nil {
-            statsWindow = StatsWindow { [weak self] in self?.pet.stats ?? Stats() }
+        openHome(.today)
+    }
+
+    private func openHome(_ tab: HomeTab) {
+        if homeWindow == nil {
+            homeWindow = HomeWindow(pet: pet) { [weak self] in self?.showSettings() }
         }
-        statsWindow?.present()
+        homeWindow?.present(tab: tab)
     }
 
-    @objc private func toggleWindows() {
-        pet.windowAdventures.toggle()
-        UserDefaults.standard.set(pet.windowAdventures, forKey: "kiko.windows")
-        if !pet.windowAdventures { pet.comeHere() }
+    @objc private func showSettings() {
+        if settingsWindow == nil {
+            settingsWindow = SettingsWindow(pet: pet) { [weak self] in self?.showWelcome() }
+        }
+        settingsWindow?.present()
     }
-
-    @objc private func toggleFestivals() {
-        pet.festivals.toggle()
-        UserDefaults.standard.set(pet.festivals, forKey: "kiko.festivals")
-    }
-
-    @objc private func toggleMusic() {
-        pet.musicDances.toggle()
-        UserDefaults.standard.set(pet.musicDances, forKey: "kiko.music")
-    }
-
-    @objc private func toggleSnow() {
-        pet.snowEnabled.toggle()
-        UserDefaults.standard.set(pet.snowEnabled, forKey: "kiko.snow")
-    }
-
-    @objc private func toggleFocus() { pet.notch.toggleFocus() }
-
-    @objc private func toggleNotch() {
-        pet.notchLounge.toggle()
-        UserDefaults.standard.set(pet.notchLounge, forKey: "kiko.notch")
-    }
-
-    @objc private func setCallBehavior(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let behavior = CallBehavior(rawValue: raw) else { return }
-        pet.callBehavior = behavior
-        UserDefaults.standard.set(behavior.rawValue, forKey: "kiko.calls")
-    }
-
-    @objc private func toggleWander() {
-        pet.wander.toggle()
-        UserDefaults.standard.set(pet.wander, forKey: "kiko.wander")
-    }
-
-    @objc private func toggleStayIdle() {
-        pet.stayIdle.toggle()
-        UserDefaults.standard.set(pet.stayIdle, forKey: "kiko.stayIdle")
-    }
-
-    @objc private func setSize(_ sender: NSMenuItem) {
-        let v = sizes[sender.tag].1
-        pet.setSize(v)
-        UserDefaults.standard.set(Double(v), forKey: "kiko.size")
-    }
-
-    @objc private func setPace(_ sender: NSMenuItem) {
-        KikoPace.set(KikoPace.values[sender.tag].1)
-    }
-
-    @objc private func testAlert() { pet.alert(kind: "done", message: "this is a test alert 🎋") }
-
-    @objc private func copyHooks() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(AgentInbox.claudeHooks, forType: .string)
-        pet.alert(kind: "done", message: "hooks copied! paste them into ~/.claude/settings.json")
-    }
-
-    @objc private func openInbox() { NSWorkspace.shared.open(AgentInbox.folder) }
-
-    @objc private func quit() { NSApp.terminate(nil) }
 
     // MARK: reminders
 
@@ -483,34 +365,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func cancelReminder(_ sender: NSMenuItem) {
         if let s = sender.representedObject as? String, let id = UUID(uuidString: s) { Reminders.cancel(id) }
-    }
-
-    // MARK: weather city
-
-    @objc private func setCity() {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "Which city's weather should Kiko feel?"
-        alert.informativeText = "Rain, snow and sunshine will show around Kiko. Weather comes from Open-Meteo."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.placeholderString = "London, Kathmandu…"
-        field.stringValue = pet.weather.city ?? ""
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        pet.weather.setCity(name) { [weak self] found in
-            if found == nil {
-                let a = NSAlert()
-                a.messageText = "Kiko couldn't find “\(name)”."
-                a.informativeText = "Check the spelling, or try a bigger city nearby."
-                _ = a.runModal()
-            } else {
-                self?.pet.wave()
-            }
-        }
     }
 }

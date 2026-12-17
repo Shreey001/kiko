@@ -56,16 +56,9 @@ echo "needs|Claude needs your OK" >> ~/.kiko/inbox
 
 ## Files
 
-- `Sources/Kiko/Pet.swift`: her brain (walking, hopping, climbing, sleeping)
-- `Sources/Kiko/FrameDriver.swift`: display-synced animation loop (60/120 Hz)
-- `Sources/Kiko/Bamboo.swift`: the bamboo stalk
-- `Sources/Kiko/PetView.swift`: drawing, speech bubble, click-through
-- `Sources/Kiko/AppDelegate.swift`: menu bar
-- `Sources/Kiko/MediaUse.swift`: permission-free music/mic/camera detection
-- `Sources/Kiko/LaserGame.swift`: the laser pointer toy and its overlay
-- `Sources/Kiko/ButterflyGame.swift`: the cursor butterfly toy and its overlay
-- `Sources/Kiko/StatsWindow.swift`: the “Kiko's day” stats card
-- `Sources/Kiko/NotchBar.swift`: the fullscreen notch and its alert card
-- `Sources/Kiko/Facts.swift`: red panda facts
-- `Sources/Kiko/AgentInbox.swift`: agent alerts
-- `Sources/Kiko/Sprites/`: 38 sprites cut from your sheets, plus `sprites.json` (their real sizes)
+- `Sources/Kiko/App/`: startup, the menu bar menu (`AppDelegate.swift`) and every saved setting (`Preferences.swift`)
+- `Sources/Kiko/Pet/`: her brain (`Pet.swift`), drawing and click-through (`PetView.swift`), the display-synced animation loop, sprites loader, food, bamboo, little moments, facts
+- `Sources/Kiko/Games/`: laser pointer, butterfly, falling leaves, tug of war
+- `Sources/Kiko/Features/`: the fullscreen notch, agent alerts, weather, reminders, battery, music/mic/camera detection
+- `Sources/Kiko/UI/`: Kiko Home (with the Today tab), Settings, the welcome guide, the menu status card, and `Theme.swift` (all colours, light and dark)
+- `Sources/Kiko/Sprites/`: every sprite, grouped by action (Idle, Moving, Hanging, Play, Moods, Food, Props, Festive), plus `sprites.json` (their real sizes). Code asks for sprites by name only, so moving one between folders is safe.

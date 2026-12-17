@@ -8,7 +8,7 @@ _Last updated: 2026-12-17. Owner is switching assistants; this file summarizes e
 - **Location:** `Desktop/kiko/KikoApp` (the user's whole Desktop is an outer git repo — KikoApp is its own nested repo).
 - **GitHub:** https://github.com/Shreey001/kiko (private, `main`, latest commit `2c414c0` "Add Kiko Home dashboard window"). Push with `git push origin main` (HTTPS credential is in the macOS keychain).
 - **Build/run:** `cd kiko/KikoApp && swift build -c release && bash make-app.sh && open Kiko.app`. Debug: `swift run Kiko`. Bundle id (packaged): `np.shreejan.kiko`; debug: `Kiko`.
-- **Key files:** `Sources/Kiko/Pet.swift` (the big brain: modes, behaviour, tick loop), `PetView.swift` (drawing, pose cross-fades, facing turns, contact shadow), `NotchBar.swift` (fullscreen notch + mini Kiko + clicked card), `FrameDriver.swift` (CADisplayLink), `Sprites.swift` + `Sprites/sprites.json` (manifest: w/h in "Kiko units", base, stalk/hold/stickY), `AppDelegate.swift` (menus/settings/test lab), `WelcomeWindow.swift`, `HomeWindow.swift`, `StatsWindow.swift`, `ButterflyGame.swift`, `LaserGame.swift`, `LeafGame.swift`, `TugGame.swift`, `Food.swift`, `Bamboo.swift`, `MediaUse.swift`, `AgentInbox.swift`, `Weather.swift`, `Moments.swift`, `Power.swift`, `Facts.swift`, `Reminders.swift`.
+- **Key files:** `Sources/Kiko/Pet.swift` (the big brain: modes, behaviour, tick loop), `PetView.swift` (drawing, pose cross-fades, facing turns, contact shadow), `NotchBar.swift` (fullscreen notch + mini Kiko + clicked card), `FrameDriver.swift` (CADisplayLink), `Sprites.swift` + `Sprites/sprites.json` (manifest: w/h in "Kiko units", base, stalk/hold/stickY), `AppDelegate.swift` (menu/test lab), `Preferences.swift`, `WelcomeWindow.swift`, `HomeWindow.swift`, `SettingsWindow.swift`, `Theme.swift`, `ButterflyGame.swift`, `LaserGame.swift`, `LeafGame.swift`, `TugGame.swift`, `Food.swift`, `Bamboo.swift`, `MediaUse.swift`, `AgentInbox.swift`, `Weather.swift`, `Moments.swift`, `Power.swift`, `Facts.swift`, `Reminders.swift`.
 
 ## Core architecture (important invariants)
 
@@ -80,3 +80,13 @@ _Last updated: 2026-12-17. Owner is switching assistants; this file summarizes e
 ## Current defaults (fresh install)
 
 Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/wander/windows ON · Call behavior: quiet · StayIdle OFF · Onboarding not completed (welcome shows once).
+
+
+## UI refresh (17 Dec)
+
+- **Folders:** code split into `App/`, `Pet/`, `Games/`, `Features/`, `UI/`; sprites grouped into subfolders by action. `Sprites.swift` now indexes every file under `Sprites/` by name, so subfolders don't matter to callers.
+- **Theme:** `UI/Theme.swift` holds every colour (adaptive light/dark), radii, fonts, plus shared views `KikoSprite`, `KikoMeter`, `KikoSectionTitle` and modifiers `.kikoCard()` / `.kikoWindowBackground()`. Home, Welcome, Settings and the menu card all read it.
+- **Settings window (⌘,):** `UI/SettingsWindow.swift`, tabs General (size, pace, launch at login, welcome guide), Behaviour (wander, windows, notch, music, calls), Effects (snow, festivals, weather city), Agent alerts. All settings go through `App/Preferences.swift` (`KikoPrefs`), same UserDefaults keys as before.
+- **Kiko Home:** two tabs, Overview (needs, care, games) and Today (the old "Kiko's day" card, now SwiftUI). `StatsWindow.swift` is gone; "Her day" in the menu opens Home on Today.
+- **Menu:** status card (`UI/StatusCardView.swift`) with bars, then Feed bamboo, Do something ›, Play ›, Focus and reminders ›, Stay here, Hide, Home, Her day, Settings…, Help red pandas, Quit. No emoji in menu titles. **Test lab only appears when you hold Option** while opening the menu.
+- **CI:** `.github/workflows/build.yml` builds on a macOS runner on every push.
