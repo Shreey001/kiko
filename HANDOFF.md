@@ -103,3 +103,10 @@ Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/
 - **Sleep:** `nap()` dozes (sleepy frames) → curls up → wakes with yawn then stretch. Guarded by `fallingAsleep` so the away-nap check can't restart it.
 - **No more pop-teleport:** when `wake()` must put her back on the ground (bamboo, mid-hop, hiding), she fades in over 0.3 s, stepped per frame in tick (no alpha animator, which can get dropped).
 - **Still needs art:** talking (replace static `turn_front`), being held, 8-frame run (in-betweens were off-model), trot cycle (`desk_trot` is one frame), lie down / wake up, sniff walk, sleeping twitches, window leg swing, edge peek.
+
+## Menu and small fixes (17 Dec, later)
+
+- **Menu order:** status card → **Kiko Home | Her day** as two side-by-side buttons (`MenuButtonRow` in `UI/StatusCardView.swift`, closes the menu then opens the window) → Feed bamboo, Do something ›, Play ›, Focus and reminders › → **Come home**, **Wander on her own** (toggle), **Hide Kiko ›** (15 min / 30 min / 1 h / 2 h / until I bring her back, ⌘K) → Settings…, **Test lab** (always visible again), Help real red pandas, Quit.
+- **Come home** (`Pet.comeHome()`): from anywhere (window, hidden, mid-anything) she runs to the middle of the bottom of the screen, her spawn spot, and waves. "Stay where I put her" moved to Settings → Behaviour.
+- **Charging look** only lasts 60 s after plugging in (`chargeStartedAt`), and Settings → Effects → Charging sparkle turns it off (`KikoPrefs.chargeEffect`, `kiko.chargeEffect`). Launching while already charging shows no effect.
+- **Leaf game:** leaves are caught by touching them with the pointer (slightly wider radius); the game window never takes clicks now, so nothing on the desktop gets clicked by accident.

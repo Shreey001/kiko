@@ -212,7 +212,14 @@ final class Pet {
     var testFestival: Festival?
     private var forceBranch: Bool?
     /// Kiko's look: from the real battery, unless the test lab is pretending.
-    var look: Look { testLook ?? power.look }
+    /// The charged glow only lasts the first minute after plugging in (and can be off in Settings).
+    var look: Look {
+        if let t = testLook { return t }
+        let l = power.look
+        if l == .charged { return KikoPrefs.chargeEffect && clock - chargeStartedAt < 60 ? .charged : .normal }
+        return l
+    }
+    private var chargeStartedAt: Double = -1000
     private var sky: Weather.Sky? {
         if let testSky { return testSky }
         // Real snowy weather only counts when snow effects are turned on.
@@ -1065,6 +1072,20 @@ final class Pet {
         }
     }
 
+    /// Runs straight home: the middle of the bottom of the screen, where she first appears.
+    func comeHome() {
+        if callBlocked { return }
+        if mode == .hidden { show() }
+        wake()
+        toGround { [weak self] in
+            guard let self = self else { return }
+            self.walk(to: self.area.midX, run: true) {
+                self.facingLeft = false
+                self.act("desk_wave", say: KikoMovement.chatter("home! 🏡"), for: 1.6) { self.idle() }
+            }
+        }
+    }
+
     func fact() {
         if callBlocked { return }
         wake()
@@ -1164,7 +1185,7 @@ final class Pet {
         wake()
         toGround { [weak self] in
             guard let self = self else { return }
-            self.act("turn_front", say: "catch the leaves before i eat them! 🍃", for: 2.2) {
+            self.act("turn_front", say: "touch the leaves before i eat them! 🍃", for: 2.2) {
                 self.leafGame.start(area: self.area, unit: self.unit)
                 self.stats.bump(\.games)
                 self.mode = .game
@@ -3036,7 +3057,8 @@ final class Pet {
         if p != power {
             let was = power.look
             power = p
-            if p.look == .charged && was != .charged && [.idle, .act, .walk, .peek].contains(mode) {
+            if p.look == .charged && was != .charged { chargeStartedAt = clock }
+            if p.look == .charged && was != .charged && KikoPrefs.chargeEffect && [.idle, .act, .walk, .peek].contains(mode) {
                 burst(.zap, 8); burst(.sparkle, 10)
                 act("shock", say: "zap! ⚡ charging up!", for: 1.8) { [weak self] in self?.idle() }
             } else if p.look == .low && was != .low && [.idle, .act, .walk].contains(mode) {

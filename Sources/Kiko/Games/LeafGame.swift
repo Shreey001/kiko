@@ -1,7 +1,8 @@
 import AppKit
 
 /// "Catch the falling leaves": bamboo leaves drift down the screen for 30 seconds.
-/// Click one to catch it; any that reach the bottom near Kiko, she eats.
+/// Touch one with the pointer to catch it (no clicking, so you never click a desktop
+/// icon by accident); any that reach the bottom near Kiko, she eats.
 final class LeafGame {
     struct Leaf { var p: CGPoint; var vy: CGFloat; var sway: CGFloat; var phase: CGFloat; var rot: CGFloat; var caught = false; var fade: CGFloat = 1 }
 
@@ -78,11 +79,10 @@ final class LeafGame {
         view.leaves.removeAll { $0.caught && $0.fade <= 0 }
         view.needsDisplay = true
 
-        // only the leaves themselves catch clicks
+        // Hovering catches: the game window never takes clicks, they go straight through.
         let m = NSEvent.mouseLocation
         let local = CGPoint(x: m.x - area.minX, y: m.y - area.minY)
-        let over = view.leafIndex(at: local) != nil
-        if window.ignoresMouseEvents == over { window.ignoresMouseEvents = !over }
+        if let i = view.leafIndex(at: local, generous: true) { catchLeaf(i) }
 
         if timeLeft <= 0 && view.leaves.allSatisfy({ $0.caught }) { stop() }
         return ate
@@ -112,8 +112,10 @@ final class LeafView: NSView {
 
     private var leafSize: CGFloat { unit * 0.32 }
 
-    func leafIndex(at p: CGPoint) -> Int? {
-        leaves.indices.last { !leaves[$0].caught && hypot(leaves[$0].p.x - p.x, leaves[$0].p.y - p.y) < leafSize * 0.6 }
+    /// `generous` widens the catch radius for hovering, so a leaf is easy to touch.
+    func leafIndex(at p: CGPoint, generous: Bool = false) -> Int? {
+        let r = leafSize * (generous ? 0.8 : 0.6)
+        return leaves.indices.last { !leaves[$0].caught && hypot(leaves[$0].p.x - p.x, leaves[$0].p.y - p.y) < r }
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -79,3 +79,62 @@ final class StatusCardView: NSView {
         (s as NSString).draw(at: p, withAttributes: [.font: font, .foregroundColor: color])
     }
 }
+
+/// Two buttons side by side under the status card: "Kiko Home" and "Her day".
+final class MenuButtonRow: NSView {
+    private let actions: [() -> Void]
+
+    init(_ buttons: [(title: String, icon: NSImage?, action: () -> Void)]) {
+        actions = buttons.map { $0.action }
+        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 38))
+        let gap: CGFloat = 8, side: CGFloat = 14
+        let w = (bounds.width - side * 2 - gap * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
+        for (i, b) in buttons.enumerated() {
+            let button = MenuPillButton(frame: NSRect(x: side + CGFloat(i) * (w + gap), y: 4, width: w, height: 30))
+            button.title = b.title
+            button.image = b.icon
+            button.tag = i
+            button.target = self
+            button.action = #selector(pressed(_:))
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func pressed(_ sender: NSButton) {
+        // Close the menu first, then open the window.
+        enclosingMenuItem?.menu?.cancelTracking()
+        let run = actions[sender.tag]
+        DispatchQueue.main.async { run() }
+    }
+}
+
+/// A soft rounded button for use inside a menu, highlighted on hover.
+final class MenuPillButton: NSButton {
+    private var hovering = false { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isBordered = false
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        font = .systemFont(ofSize: 12.5, weight: .medium)
+        contentTintColor = .labelColor
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
+        NSColor.labelColor.withAlphaComponent(hovering ? 0.12 : 0.06).setFill()
+        path.fill()
+        super.draw(dirtyRect)
+    }
+}

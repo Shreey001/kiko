@@ -72,8 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: building the menu
 
     /// Fills a menu with everything Kiko can do. Used for the menu bar and for right-clicking Kiko.
-    /// Kept short on purpose: everyday things on top, the rest one level down, settings in their own window.
-    /// Hold Option while opening it to see the test lab.
+    /// Status card and Home/Her day on top, then care and play, then where she is, then settings.
     private func fill(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.autoenablesItems = false
@@ -81,13 +80,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let card = NSMenuItem()
         card.view = StatusCardView(pet: pet, mood: moodWord)
         menu.addItem(card)
+        let row = NSMenuItem()
+        row.view = MenuButtonRow([
+            (title: "Kiko Home", icon: KikoTheme.menuIcon("home", fallback: "house"), action: { [weak self] in self?.showHome() }),
+            (title: "Her day", icon: KikoTheme.menuIcon("day", fallback: "chart.bar"), action: { [weak self] in self?.showStats() })
+        ])
+        menu.addItem(row)
         menu.addItem(.separator())
 
         if pet.isHidden {
             menu.addItem(item("Show Kiko", "pawprint.fill", #selector(showKiko), "k"))
             menu.addItem(focusAndReminders())
             menu.addItem(.separator())
-            addWindowItems(menu)
+            addBottomItems(menu)
             return
         }
 
@@ -99,26 +104,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(focusAndReminders())
         menu.addItem(.separator())
 
-        let stay = item("Stay here", "pin.fill", #selector(toggleStayIdle), "")
-        stay.state = pet.stayIdle ? .on : .off
-        stay.toolTip = "She stays where she is (or where you drop her) and just sits reacting. Turn off to let her roam again."
-        menu.addItem(stay)
-        menu.addItem(item("Hide Kiko", "eye.slash", #selector(hideKiko), "k"))
-        menu.addItem(item("Hide for an hour", "clock", #selector(hideHour), ""))
+        let home = item("Come home", "house", #selector(comeHome), "")
+        home.toolTip = "She runs straight to her home spot in the middle of the screen."
+        menu.addItem(home)
+        let wander = item("Wander on her own", "figure.walk", #selector(toggleWander), "")
+        wander.state = pet.wander ? .on : .off
+        wander.toolTip = "Turn off and she stays close to where she is."
+        menu.addItem(wander)
+        menu.addItem(hideMenu())
         menu.addItem(.separator())
-        addWindowItems(menu)
+        addBottomItems(menu)
     }
 
-    /// Home, settings, red pandas, the hidden test lab, and quit: the bottom of every menu.
-    private func addWindowItems(_ menu: NSMenu) {
-        menu.addItem(item("Kiko Home", "house", #selector(showHome), "h"))
-        menu.addItem(item("Her day", "chart.bar", #selector(showStats), "d"))
-        menu.addItem(item("Settings…", "gearshape", #selector(showSettings), ","))
-        menu.addItem(item("Help real red pandas", "heart", #selector(help), ""))
-        if NSEvent.modifierFlags.contains(.option) {
-            menu.addItem(.separator())
-            menu.addItem(testLab())
+    /// Hide for a while, or until you bring her back.
+    private func hideMenu() -> NSMenuItem {
+        var items: [NSMenuItem] = []
+        for (title, minutes) in [("For 15 minutes", 15.0), ("For 30 minutes", 30.0), ("For 1 hour", 60.0), ("For 2 hours", 120.0)] {
+            let it = item(title, nil, #selector(hideFor(_:)), "")
+            it.representedObject = minutes
+            items.append(it)
         }
+        items.append(.separator())
+        items.append(item("Until I bring her back", nil, #selector(hideKiko), "k"))
+        return submenu("Hide Kiko", "eye.slash", items)
+    }
+
+    /// Settings, the test lab, red pandas and quit: the bottom of every menu.
+    private func addBottomItems(_ menu: NSMenu) {
+        menu.addItem(item("Settings…", "gearshape", #selector(showSettings), ","))
+        menu.addItem(testLab())
+        menu.addItem(item("Help real red pandas", "heart", #selector(help), ""))
         menu.addItem(.separator())
         menu.addItem(item("Quit Kiko", "power", #selector(quit), "q"))
     }
@@ -250,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return "Curious"
     }
 
-    /// Every behaviour on demand (hold Option while opening the menu), plus pretend battery, weather and festivals.
+    /// Every behaviour on demand, plus pretend battery, weather and festivals.
     private func testLab() -> NSMenuItem {
         let lab = NSMenuItem(title: "Test lab", action: nil, keyEquivalent: "")
         lab.image = symbol("flask.fill")
@@ -326,10 +341,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLaser() { pet.toggleLaser() }
     @objc private func toggleButterfly() { pet.toggleButterfly() }
     @objc private func hideKiko() { pet.hide() }
-    @objc private func hideHour() { pet.hide(for: 60) }
+    @objc private func hideFor(_ sender: NSMenuItem) { pet.hide(for: sender.representedObject as? Double ?? 60) }
+    @objc private func comeHome() { pet.comeHome() }
+    @objc private func toggleWander() { KikoPrefs.setWander(pet, !pet.wander) }
     @objc private func showKiko() { pet.show() }
     @objc private func toggleFocus() { pet.notch.toggleFocus() }
-    @objc private func toggleStayIdle() { KikoPrefs.setStayIdle(pet, !pet.stayIdle) }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func showWelcome() {

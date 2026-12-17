@@ -161,6 +161,7 @@ private struct GeneralTab: View {
 private struct BehaviourTab: View {
     let pet: Pet
     @State private var wander: Bool
+    @State private var stay: Bool
     @State private var windows: Bool
     @State private var music: Bool
     @State private var notch: Bool
@@ -169,6 +170,7 @@ private struct BehaviourTab: View {
     init(pet: Pet) {
         self.pet = pet
         _wander = State(initialValue: pet.wander)
+        _stay = State(initialValue: pet.stayIdle)
         _windows = State(initialValue: pet.windowAdventures)
         _music = State(initialValue: pet.musicDances)
         _notch = State(initialValue: pet.notchLounge)
@@ -182,6 +184,10 @@ private struct BehaviourTab: View {
                     RowLabel(title: "Wander on her own", hint: "Walks, explores and naps around your screen.")
                 }
                 .onChange(of: wander) { KikoPrefs.setWander(pet, $0) }
+                Toggle(isOn: $stay) {
+                    RowLabel(title: "Stay where I put her", hint: "She sits wherever you drop her and just reacts.")
+                }
+                .onChange(of: stay) { KikoPrefs.setStayIdle(pet, $0) }
                 Toggle(isOn: $windows) {
                     RowLabel(title: "Climb on my windows", hint: "Sits, peeks and hangs from window edges.")
                 }
@@ -286,6 +292,7 @@ private struct EffectsTab: View {
     let pet: Pet
     @State private var snow: Bool
     @State private var festivals: Bool
+    @State private var charge = KikoPrefs.chargeEffect
     @State private var city: String
     @State private var cityStatus: String
 
@@ -309,6 +316,10 @@ private struct EffectsTab: View {
                     RowLabel(title: "Festive effects", hint: "Christmas, New Year, Red Panda Day and more.")
                 }
                 .onChange(of: festivals) { KikoPrefs.setFestivals(pet, $0) }
+                Toggle(isOn: $charge) {
+                    RowLabel(title: "Charging sparkle", hint: "A glow and a happy zap for one minute after you plug in your Mac.")
+                }
+                .onChange(of: charge) { KikoPrefs.setChargeEffect($0) }
             }
             Section("Weather") {
                 HStack {

@@ -41,6 +41,12 @@ enum KikoPrefs {
         if !on { pet.comeHere() }
     }
 
+    // MARK: charging effect
+
+    /// Glow, sparkles and extra bounce for the first minute after plugging in.
+    private(set) static var chargeEffect: Bool = UserDefaults.standard.object(forKey: "kiko.chargeEffect") as? Bool ?? true
+    static func setChargeEffect(_ on: Bool) { chargeEffect = on; d.set(on, forKey: "kiko.chargeEffect") }
+
     // MARK: launch at login
 
     static var launchAtLogin: Bool { SMAppService.mainApp.status == .enabled }
