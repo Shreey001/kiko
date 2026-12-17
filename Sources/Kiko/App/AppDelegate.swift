@@ -173,14 +173,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let n = pet.notch
         let s = Int(ceil(n.focusRemaining))
         let clock = String(format: "%d:%02d", s / 60, s % 60)
-        let focusTitle: String
-        if n.isFocusRunning { focusTitle = "Pause focus (\(clock) left)" }
-        else if n.focusRemaining < n.focusTotalSeconds - 0.5 { focusTitle = "Resume focus (\(clock) left)" }
-        else { focusTitle = "Start a 25-minute focus" }
-        let focus = item(focusTitle, "timer", #selector(toggleFocus), "")
-        focus.state = n.isFocusRunning ? .on : .off
-
-        var items: [NSMenuItem] = [focus, .separator(), item("Remind me…", "alarm", #selector(remindMe), "r")]
+        var items: [NSMenuItem]
+        if n.timerActive {
+            let pause = item(n.isFocusRunning ? "Pause timer (\(clock) left)" : "Resume timer (\(clock) left)",
+                             "timer", #selector(toggleFocus), "")
+            pause.state = n.isFocusRunning ? .on : .off
+            items = [pause, item("Add 5 minutes", nil, #selector(addFiveMinutes), ""),
+                     item("Stop timer", nil, #selector(stopTimer), "")]
+        } else {
+            items = []
+            for m in [25, 15, 5] {
+                let it = item(m == 25 ? "Focus for 25 minutes" : "Timer for \(m) minutes", m == 25 ? "timer" : nil,
+                              #selector(startTimer(_:)), "")
+                it.representedObject = Double(m)
+                items.append(it)
+            }
+        }
+        items += [.separator(), item("Remind me…", "alarm", #selector(remindMe), "r")]
         let upcoming = Reminders.all
         if !upcoming.isEmpty {
             let f = DateFormatter()
@@ -194,7 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 items.append(it)
             }
         }
-        let parent = submenu(n.isFocusRunning ? "Focus · \(clock)" : "Focus and reminders", "timer", items)
+        let parent = submenu(n.timerActive ? "Timer · \(clock)\(n.isFocusRunning ? "" : " (paused)")" : "Timers and reminders",
+                             "timer", items)
         return parent
     }
 
@@ -347,6 +357,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleWander() { KikoPrefs.setWander(pet, !pet.wander) }
     @objc private func showKiko() { pet.show() }
     @objc private func toggleFocus() { pet.notch.toggleFocus() }
+    @objc private func stopTimer() { pet.notch.stopTimer() }
+    @objc private func addFiveMinutes() { pet.notch.addToTimer(minutes: 5) }
+    @objc private func startTimer(_ sender: NSMenuItem) { pet.notch.startTimer(minutes: sender.representedObject as? Double ?? 5) }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func showWelcome() {

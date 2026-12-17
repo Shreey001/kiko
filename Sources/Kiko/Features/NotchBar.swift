@@ -76,6 +76,14 @@ final class NotchBar {
         notchView.onToggleFocus = { [weak self] in self?.toggleFocus() }
         notchView.onMusicControl = { [weak self] action in self?.musicControl(action) }
         notchView.onTimer = { [weak self] minutes in self?.startTimer(minutes: minutes) }
+        notchView.onTimerControl = { [weak self] action in
+            guard let self = self else { return }
+            switch action {
+            case "toggle": self.toggleFocus()
+            case "stop": self.stopTimer()
+            default: self.addToTimer(minutes: 5)
+            }
+        }
     }
 
     /// Now Playing source; when set, music buttons use it (works for every app, browsers too).
@@ -201,6 +209,24 @@ final class NotchBar {
             focusEndsAt = CACurrentMediaTime() + focusPausedRemaining
             focusRunning = true
         }
+    }
+
+    /// True while a timer is running or paused partway.
+    var timerActive: Bool { focusRunning || focusPausedRemaining < focusTotal - 0.5 }
+
+    /// Stops and clears the timer (back to the 25-minute default).
+    func stopTimer() {
+        focusRunning = false
+        focusEndsAt = nil
+        focusTotal = 25 * 60
+        focusPausedRemaining = focusTotal
+    }
+
+    /// Adds minutes to the running or paused timer.
+    func addToTimer(minutes: Double) {
+        let extra = minutes * 60
+        focusTotal += extra
+        if focusRunning, let end = focusEndsAt { focusEndsAt = end + extra } else { focusPausedRemaining += extra }
     }
 
     /// Play/pause/next/previous: through Now Playing when it's available, else AppleScript
@@ -424,6 +450,7 @@ private final class NotchView: NSView {
     var onToggleFocus: (() -> Void)?
     var onMusicControl: ((String) -> Void)?
     var onTimer: ((Double) -> Void)?
+    var onTimerControl: ((String) -> Void)?
     var infoProvider: (() -> NotchBar.Info)?
     var onOpenSettings: ((String) -> Void)?
     private var panelOpenedAt: CFTimeInterval = -10
@@ -767,8 +794,12 @@ private final class NotchView: NSView {
             } else if expanded > 0.5, bambooButtonRect(in: island).contains(p) {
                 feedFromPanel(.bamboo)
             } else if expanded > 0.5, let i = timerChipRects(in: island).firstIndex(where: { $0.contains(p) }) {
-                onTimer?([5.0, 15.0, 25.0][i])
-                heartsUntil = time + 1.2
+                if focusActive {
+                    onTimerControl?(["toggle", "stop", "add"][i])
+                } else {
+                    onTimer?([5.0, 15.0, 25.0][i])
+                    heartsUntil = time + 1.2
+                }
             } else if expanded > 0.5, !songShown, gearRect(in: island).contains(p) {
                 closePanel()
                 onOpenSettings?("notch")
@@ -1855,8 +1886,10 @@ private final class NotchView: NSView {
         // Bottom row, in both layouts: feed buttons on the left, timer presets on the right.
         drawFeedButton(title: "🍎 Apple", rect: appleButtonRect(in: island), alpha: alpha)
         drawFeedButton(title: "🎋 Bamboo", rect: bambooButtonRect(in: island), alpha: alpha)
+        let running = focusProvider?().running ?? false
+        let chipTitles = focusActive ? [running ? "⏸" : "▶", "Stop", "+5m"] : ["5m", "15m", "25m"]
         for (i, r) in timerChipRects(in: island).enumerated() {
-            drawChip(["5m", "15m", "25m"][i], rect: r, alpha: alpha)
+            drawChip(chipTitles[i], rect: r, alpha: alpha, warn: focusActive && i == 1)
         }
 
         if songShown, let t = track {
@@ -2207,10 +2240,11 @@ private final class NotchView: NSView {
     }
 
     /// A dark chip button (timer presets).
-    private func drawChip(_ title: String, rect: NSRect, alpha: CGFloat) {
+    private func drawChip(_ title: String, rect: NSRect, alpha: CGFloat, warn: Bool = false) {
         let hovered = mouseInView().map { rect.contains($0) } ?? false
         let path = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
-        NSColor(calibratedWhite: 1, alpha: (hovered ? 0.22 : 0.12) * alpha).setFill()
+        (warn ? NSColor(calibratedRed: 1, green: 0.42, blue: 0.35, alpha: (hovered ? 0.45 : 0.3) * alpha)
+              : NSColor(calibratedWhite: 1, alpha: (hovered ? 0.22 : 0.12) * alpha)).setFill()
         path.fill()
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),

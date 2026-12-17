@@ -142,3 +142,7 @@ Music wings: left = poster + song title (truncated to at most half the notch's w
 ## Music wing v3 (17 Dec, night)
 
 Back to small wings: music wings are a fixed 70 pt each side of the notch (`musicWingWidth`). Left = poster + the song's elapsed time (ticking, dimmed while paused); no title. Right = Kiko dance-walking across the whole wing (sits while paused), with sparks.
+
+## Timer controls (17 Dec, night)
+
+Timers can now be paused, extended and stopped everywhere. Menu → "Timers and reminders" (shows "Timer · 12:34" while one is on): when idle, Focus 25 / Timer 15 / Timer 5 minutes; when active, Pause/Resume (time left), Add 5 minutes, Stop timer. Notch card bottom-right chips: 5m / 15m / 25m when idle; ⏸/▶, Stop (red), +5m when a timer is on. `NotchBar.timerActive`, `stopTimer()`, `addToTimer(minutes:)`.
