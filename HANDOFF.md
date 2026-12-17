@@ -1,0 +1,82 @@
+# Kiko — Session Handoff
+
+_Last updated: 2026-12-17. Owner is switching assistants; this file summarizes everything built in the preceding chat sessions so work can continue seamlessly._
+
+## Project
+
+- **Kiko**: a macOS menu-bar desktop pet (red panda). Swift, AppKit + some SwiftUI windows. No external packages. Minimum macOS 13.
+- **Location:** `Desktop/kiko/KikoApp` (the user's whole Desktop is an outer git repo — KikoApp is its own nested repo).
+- **GitHub:** https://github.com/Shreey001/kiko (private, `main`, latest commit `2c414c0` "Add Kiko Home dashboard window"). Push with `git push origin main` (HTTPS credential is in the macOS keychain).
+- **Build/run:** `cd kiko/KikoApp && swift build -c release && bash make-app.sh && open Kiko.app`. Debug: `swift run Kiko`. Bundle id (packaged): `np.shreejan.kiko`; debug: `Kiko`.
+- **Key files:** `Sources/Kiko/Pet.swift` (the big brain: modes, behaviour, tick loop), `PetView.swift` (drawing, pose cross-fades, facing turns, contact shadow), `NotchBar.swift` (fullscreen notch + mini Kiko + clicked card), `FrameDriver.swift` (CADisplayLink), `Sprites.swift` + `Sprites/sprites.json` (manifest: w/h in "Kiko units", base, stalk/hold/stickY), `AppDelegate.swift` (menus/settings/test lab), `WelcomeWindow.swift`, `HomeWindow.swift`, `StatsWindow.swift`, `ButterflyGame.swift`, `LaserGame.swift`, `LeafGame.swift`, `TugGame.swift`, `Food.swift`, `Bamboo.swift`, `MediaUse.swift`, `AgentInbox.swift`, `Weather.swift`, `Moments.swift`, `Power.swift`, `Facts.swift`, `Reminders.swift`.
+
+## Core architecture (important invariants)
+
+- **Notch is slim and interior:** idle island 236×42 (user insisted: "even if kiko need to be small"), radius 14, pure black, hard edge. Mini Kiko (32pt) lives *fully inside*, clipped to island path; nothing hangs below. Expanded alert card 384×118; clicked card 420×150. Panel is click-through everywhere except exactly over the island (toggled per-frame by mouse position), and the clicked card closes on any outside click (global+local mouse monitors).
+- **Animation smoothness system:** display-link driven (real refresh rate) for pet and notch. `PetView` cross-fades sprite swaps (adaptive duration based on how long the previous pose was held) and turns through a brief edge-on squash instead of instant mirroring. Signed walk velocity (smooth reversals), `pursue()` steering for chases, damped lift/tilt/shake, spring squash & stretch. **Global Animation pace setting** (Calm 0.7 / Normal 1.0 / Bouncy 1.4, `KikoPace` in Pet.swift, `kiko.pace` defaults) multiplies pose-cycle rates in pet + notch; movement speeds unchanged.
+- **Pose rates were deliberately slowed** after user feedback ("poses changing quite fast = unnatural"): walk ~5.2fps, run 7fps, acts 1.25–2.6fps, etc.
+- **Sprite calibration rule (learned the hard way):** when integrating generated frames, calibrate scale by *sitting/body height vs `desk_sit`*, place all frames of a set on a shared bottom-aligned canvas, identical units per set. Eye-size calibration failed for run frames (pulsing). Manifest entries are measured, not guessed.
+
+## Features implemented (in the order they were built)
+
+1. **Interior-mini notch** (replaced an earlier hanging design): mini Kiko inside the island; idle/look/wave/eat/hide (ears peek)/nap/music/call states; bubbles + notes inside; alert cards unfold; snack stats callback to real pet. Slimmed 60pt → 46pt → **42pt** at user request.
+2. **Notch sharp border:** removed fake drop shadow + outline; clean hard black edge.
+3. **Notch activities expanded:** walking, running (direction-flipping), peeking, hiding, sleeping — wander steering with acceleration, stride tied to distance.
+4. **Notch improvements:** hop, groom, stretch, startled (wake from hide/nap), heart particles on greet, snack crumbs, floating "z" during naps, random peek positions, cursor-proximity island "wake" growth, warm floor light pool, wake-up chain nap→yawn→stretch.
+5. **Notch clicking:** island is clickable (pass-through elsewhere); click opens a bigger card with large Kiko, live stat bars (energy/joy/hungry), bamboo/snack/step counters, and **Apple/Bamboo feed buttons** that apply real feeding effects. Alerts take precedence; card closes on outside click.
+6. **Notch controls:** music transport (prev/play-pause/next via AppleScript to Spotify/Music) shown in the mini island while music plays; 25-min **focus timer** ring + countdown in the island (click ring to toggle; finish posts an alert). Also a Focus toggle on the outer menu.
+7. **Desktop smoothness pass:** pose cross-fades, smooth turns, signed walk velocity, velocity-based leaf/laser/butterfly chases, eased hop arc, velocity-based fall poses, distance-tied climb phase, contact shadow on the ground.
+8. **Idle life pass:** layered breathing (rate/depth by look: charged/low/tired/sleep), cursor-excitement breathing, natural blinks (incl. double-blinks), sway, fidgets (ear twitch/glance/weight shift), micro-actions during sits, shorter settles. Later rebalanced: mid-leg reaction-stop removed, breather settles 45% × 4–7s so idle ≈40% of her day.
+9. **20-frame idle sequencer** (user's `idle sheets.jpeg`, 5×4): anchor-based recipes exactly as user specified — micro-fidgets every 2–4s (ear twitches 02/03, sniff 04, paw taps 08/09, tilts 11/12, shift 17), breathing/drowsy every 8–15s (soft blink 05 → calm sigh 16; heavy nod 06 → alert snap 07), rare behavioral every 20–30s (satisfied yawn 06→19→16, ear-scratch 11→18→20, tail hug 10→14→20). Always returns to neutral anchor `idle20_01`. Runs for every battery look while sitting in `desk_sit` (desktop + sitting acts), and as a ~14s loop timeline in the notch. This *replaced* the earlier random idle-pose cycle.
+10. **Generated-frame animations wired in** (user generates sheets in Nano Banana/Gemini; assistant slices, keys gray backgrounds to transparent, aligns, calibrates, adds manifest entries, wires cycles):
+    - `dizzi_1/2` — dizzy wobble after tail-spin, ball uncurl, and fall landings (fall landing changed from "phew!" to dizzy).
+    - `wave_1..6` — 6-frame hello wave (desktop act + notch).
+    - `yawn_1..4`, `scratch_1..4`, `stretch_1..4`, `purr_1..4` — habit cycles replacing single static poses.
+    - `dance_0..3` — looping dance (sway-left → center bounce → sway-right → hop); desktop dance mode + notch music. Hop frame's off-ground height preserved in processing.
+    - `peek_new_0..3` — sneak → pop-up → curious-tilt hold → happy-duck; used in window peek-over (by peekSmooth/cycle phase) and notch peek loop.
+    - `typing_0..3` — laptop typing (ready → right/left taps → deep focus). Activated by **real keystrokes** via a listen-only global CGEvent tap (counts key-downs only, never reads text) on desktop (new `.typing` mode from idle/act/sleep) and notch (priority below music/meeting). Deep-focus frame at ≥8 keys/sec. Needs Input Monitoring permission; Test Lab has a simulated typing demo.
+    - Reactions (`sneeze/shock/laugh/grumpy/sleepy` ×4 each, from one combined 5×4 sheet): sneeze = idle micro-action; shock = charge-zap + wake-from-away moments; laugh = joyful idle micro + leaf-game win; grumpy = hungry moments; sleepy = doze-off sequence before naps + low-energy idle. All five are in Test Lab → REACTIONS.
+    - Earlier 9-frame idle set (`idle_inhale/exhale/blink/look_left/look_right/tilt/tail/ear`) still used by notch blink/lean and some paths; desktop idle now primarily uses the 20-frame sequencer.
+11. **Run 8-frame attempt was reverted:** generated in-betweens were ~20% smaller, different mouth/style (open vs closed), and one pose in wrong gait phase → pulsing/flicker. Cycle restored to original consistent 4 frames (`run_1..4`, 7fps). Files `run_12/23/34/41.png` remain in Sprites/ unused. A retry would need stricter prompts (same size as `run_1`, closed-mouth matte style) and body-length calibration.
+12. **Butterfly toy** (`ButterflyGame.swift`): fluttering blue-violet butterfly orbits your moving cursor, wanders on its own when the mouse rests, and Kiko stalks along her ledge, crouches, and pounces (hop) while it darts away. Also **appears randomly** (~7% per decide roll while roaming). Butterfly drawn at 0.6× scale. New `butterflyCatches` counter (stats card row added).
+13. **Window ledges fixed:** high windows were rejected by a 1.2×-unit top margin — relaxed (top margin removed; bottom 0.45×), hop arc apex cap raised to physical screen top with guaranteed reach-to-target, and her window level rises above the menu bar while on/jumping to a high ledge. Hop arc also capped earlier to stop her vanishing off the top of the screen mid-jump (that bug is fixed; apex now reaches the window).
+14. **Fullscreen return fix:** restore uses direct alpha (animator fades dropped during Space transitions stranded her invisible), re-fronts, restarts frame driver, re-validates ledge/foot into the current screen, plus a self-heal watchdog in the 30Hz fullscreen checker.
+15. **Extra Small size** (70pt) added to Size menu (Extra Small/Small/Medium/Large, persisted `kiko.size`).
+16. **Snow is opt-in:** new Settings toggle "Snow effects ❄️" (outer menu), **default off**, persisted `kiko.snow`. Automatic winter snow removed; real-weather snow gated behind the toggle. Explicit Test Lab snow still works. Turning it off clears falling snow particles.
+17. **Animation pace** setting (see architecture above), outer-menu submenu.
+18. **Important settings on outer menu:** Snow, Focus timer, Size, Animation pace live on the main menu (not buried in Settings). Rest (wander, windows, festivals, music, notch, calls, city, agent alerts) remain in Settings submenu.
+19. **Idle-here mode:** outer-menu toggle "Idle here 🎋" (`stayIdle`, persisted `kiko.stayIdle`): she stops in place / stays wherever you drop her and just sits reacting (sequencer etc.); drag-and-drop her anywhere and she stays there. Toggle off resumes roaming.
+20. **Welcome onboarding** (`WelcomeWindow.swift`): 5-step first-launch guide (welcome → desktop/notch → play/feed → call-behavior picker + Claude hooks copy → launch-at-login via SMAppService + Red Panda Network credit). Auto-shows once (`kiko.onboardingCompleted`); reopen via outer-menu "Welcome guide 🎋" or Test Lab → LIFE. **Bug found & fixed:** invalid `collectionBehavior [.canJoinAllSpaces, .moveToActiveSpace]` combo threw in init (window never appeared) — now just `.canJoinAllSpaces`; plus hosting-view sizing pin.
+21. **Kiko Home dashboard** (`HomeWindow.swift`): live stat bars (energy/joy/fullness, 0.8s refresh), Active/Hidden badge (click toggles show/hide), care buttons (Feed Bamboo/Apple/Nap/Dance), quick games (Laser/Butterfly toggles, Tug, Leaves), behavior toggles (Notch/Music/Windows) + Call Mode picker, all synced to Pet/UserDefaults. Entry: outer menu "Kiko Home…", and automatically after finishing onboarding. 600×660, same hosting-view fixes as Welcome.
+22. **GitHub:** repo created and kept in sync (see top). Latest commit `2c414c0`.
+
+## Sprite generation workflow (how user + assistant collaborate)
+
+- User generates sheets in Nano Banana/Gemini from prompts the assistant writes (single-image grids, reference sheet uploads first). Sheets land in `Desktop/he/kiko/` (also `Desktop/kiko/`).
+- Assistant slices grids (divider detection via gray-profile peaks), flood-fills gray backgrounds to transparent (fuzz 15%, corner seeds; special-case enclosed pockets / black ledge bars), aligns frames bottom-center on shared canvases, calibrates scale against the original pose's apparent size (desk_sit 342px-in-360px measure), writes manifest entries, wires cycles, verifies with offscreen renders, builds/packages/releases, pushes to GitHub.
+- **Not yet generated (prompts already given in chat):** Priority B sheets — sleep curl/branch breathing, moods (charged paw-wave bounce, tired nod, hungry beg, startled recover, turn-front head turns, play_up reach), dangle leg-swing, hang kicks, tug pull phases, peek bobbing (superseded by new peek sheet — done), pickup in-betweens, climb in-betweens, eat/apple cycles (user said not needed). Run 8-frame retry also pending (see #11).
+
+## Permissions & platform notes
+
+- **Input Monitoring** needed for real typing detection (Privacy & Security → Input Monitoring → enable Kiko). Without it the tap silently fails and only the simulated Test Lab typing works. Keystrokes are counted only — text is never read/stored.
+- **Automation** permission may be prompted once for AppleScript music control (Spotify/Music only; browser audio not controllable).
+- **Launch at Login** uses SMAppService; fails gracefully under `swift run`.
+- No other permissions required. Weather is keyless (Open-Meteo), city stored in defaults.
+
+## Verification practices used
+
+- Offscreen renders for notch/panel/welcome/home layouts via temporary preview hooks (added then removed; `main.swift` must stay clean of them).
+- Window-list checks (`CGWindowListCopyWindowInfo`) to confirm windows appear at expected sizes/positions.
+- Runtime tracing with temporary file logs + `sample` when a bug was elusive (welcome window bug found this way — always remove temp logs/hooks before final build).
+- `screencapture` is unavailable in this environment; GUI verification is by window list / offscreen renders / process sampling.
+
+## Suggested next steps (user's own roadmap)
+
+1. Kiko's Diary (narrative daily recap from existing counters) — was the recommended next feature before the wrap-up.
+2. Focus Grove (Pomodoro growing bamboo) — focus timer already exists in notch/menu as a foundation.
+3. Generate Priority B sheets above + run retry, then wire them the same way.
+4. Notch music controls are done; a focus timer ring already exists — a fuller "control center" notch (volume, timer presets) is possible.
+
+## Current defaults (fresh install)
+
+Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/wander/windows ON · Call behavior: quiet · StayIdle OFF · Onboarding not completed (welcome shows once).
