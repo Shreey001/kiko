@@ -98,7 +98,9 @@ final class NowPlaying {
     private var loggedUpdates = 0
     private var loggedBadLines = 0
 
+    /// Off unless turned on with `defaults write np.shreejan.kiko kiko.debugLog -bool true`.
     static func log(_ line: String) {
+        guard UserDefaults.standard.bool(forKey: "kiko.debugLog") else { return }
         let stamp = ISO8601DateFormatter().string(from: Date())
         let text = "[\(stamp)] \(line)\n"
         try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
