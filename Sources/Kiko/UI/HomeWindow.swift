@@ -4,7 +4,7 @@ import SwiftUI
 /// "Kiko Home": Kiko's main window. Overview has her needs, care and games;
 /// Today has everything she has done today (what used to be the "Kiko's day" card).
 final class HomeWindow: NSPanel {
-    static let size = NSSize(width: 580, height: 650)
+    static let size = NSSize(width: 580, height: 630)
     private let model: HomeModel
 
     init(pet: Pet, onOpenSettings: @escaping () -> Void) {
@@ -22,11 +22,7 @@ final class HomeWindow: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        level = .floating
-        // NOTE: .canJoinAllSpaces and .moveToActiveSpace cannot be combined
-        // (AppKit throws) — canJoinAllSpaces alone is what her other panels use.
-        collectionBehavior = [.canJoinAllSpaces]
-        isReleasedWhenClosed = false
+        kikoWindowBehaviour()
 
         let hostingView = NSHostingView(rootView: KikoHomeView(pet: pet, model: model, onOpenSettings: onOpenSettings))
         hostingView.sizingOptions = []
@@ -34,6 +30,9 @@ final class HomeWindow: NSPanel {
         contentView?.frame = NSRect(origin: .zero, size: HomeWindow.size)
         contentView?.autoresizingMask = [.width, .height]
     }
+
+    /// Esc closes the window, like ⌘W and the close button.
+    override func cancelOperation(_ sender: Any?) { performClose(nil) }
 
     func present(tab: HomeTab = .overview) {
         model.tab = tab
@@ -101,13 +100,6 @@ private struct KikoHomeView: View {
         .padding(.top, 30)
         .padding(.bottom, 22)
         .frame(width: HomeWindow.size.width, height: HomeWindow.size.height)
-        .background(alignment: .bottom) {
-            // A strip of grass and bamboo shoots along the bottom edge.
-            KikoDecor(name: "decor_grass", width: HomeWindow.size.width - 36)
-                .opacity(0.9)
-                .padding(.bottom, 6)
-                .allowsHitTesting(false)
-        }
         .kikoWindowBackground()
         .tint(.kikoTerracotta)
         .onAppear(perform: sync)

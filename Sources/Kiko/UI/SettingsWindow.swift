@@ -9,13 +9,14 @@ final class SettingsWindow: NSWindow {
                    styleMask: [.titled, .closable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Kiko Settings"
-        isReleasedWhenClosed = false
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces]
+        kikoWindowBehaviour()
         let host = NSHostingView(rootView: KikoSettingsView(pet: pet, onShowWelcome: onShowWelcome))
         host.sizingOptions = []
         contentView = host
     }
+
+    /// Esc closes the window, like ⌘W and the close button.
+    override func cancelOperation(_ sender: Any?) { performClose(nil) }
 
     func present() {
         NSApp.activate(ignoringOtherApps: true)

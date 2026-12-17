@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet = Pet(unit: KikoPrefs.savedSize)
         KikoPrefs.load(into: pet)
         pet.start()
+        installKeyboardShortcuts()
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "Kiko")
@@ -30,6 +31,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if WelcomeWindow.shouldShowOnLaunch {
             showWelcome()
         }
+    }
+
+    /// Kiko is a menu bar app, so it has no menu bar of its own and the usual shortcuts
+    /// (⌘W, ⌘C, ⌘V…) wouldn't reach its windows. A hidden main menu brings them back.
+    private func installKeyboardShortcuts() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let app = NSMenu(title: "Kiko")
+        app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        app.addItem(withTitle: "Quit Kiko", action: #selector(quit), keyEquivalent: "q").target = self
+        appItem.submenu = app
+        main.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+        main.addItem(editItem)
+
+        let windowItem = NSMenuItem()
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowItem.submenu = window
+        main.addItem(windowItem)
+
+        NSApp.mainMenu = main
     }
 
     func applicationWillTerminate(_ notification: Notification) { pet.stop() }

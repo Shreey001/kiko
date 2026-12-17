@@ -178,3 +178,16 @@ struct KikoDecor: View {
         }
     }
 }
+
+extension NSWindow {
+    /// How Kiko's own windows (Home, Settings, Welcome) behave: they stay put when you
+    /// click another app, follow you to every desktop, and also show over full-screen apps.
+    func kikoWindowBehaviour() {
+        hidesOnDeactivate = false          // NSPanel hides on deactivate by default; Kiko is never "active" for long
+        level = .floating
+        // Note: .canJoinAllSpaces must not be combined with .moveToActiveSpace (AppKit throws).
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+    }
+}
+

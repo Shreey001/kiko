@@ -24,9 +24,7 @@ final class WelcomeWindow: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces]
-        isReleasedWhenClosed = false
+        kikoWindowBehaviour()
 
         let rootView = WelcomeOnboardingView(pet: pet) { [weak self] in
             UserDefaults.standard.set(true, forKey: Self.completedKey)
@@ -50,6 +48,9 @@ final class WelcomeWindow: NSPanel {
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         super.close()
     }
+
+    /// Esc closes the window, like ⌘W and the close button.
+    override func cancelOperation(_ sender: Any?) { performClose(nil) }
 
     func present() {
         let mouse = NSEvent.mouseLocation
