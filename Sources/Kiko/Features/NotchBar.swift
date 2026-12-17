@@ -1,6 +1,9 @@
 import AppKit
 
-/// A small black island at the top of the screen, for fullscreen apps.
+//  Spring motion, hover-to-open and the Now Playing / calendar / timer card are
+//  adapted from ideas and values in DynamicNotch and boring.notch (GPL-3.0, see THIRD_PARTY_NOTICES).
+
+/// A small black island at the top of the screen: in full-screen apps, or always (Settings → Notch).
 /// A miniature Kiko sits inside it, looks around, waves, nibbles snacks,
 /// hides, naps and dances to music. Alert cards unfold from the island when
 /// something happens.
@@ -11,7 +14,7 @@ final class NotchBar {
         let urgent: Bool
     }
 
-    private static let panelSize = NSSize(width: 440, height: 160)
+    private static let panelSize = NSSize(width: 560, height: 230)
 
     private let panel: NSPanel
     private let notchView: NotchView
@@ -25,8 +28,8 @@ final class NotchBar {
     private var meeting = false
     private var callBehavior: CallBehavior = .quiet
 
-    // Focus timer (25 min), shown as a ring in the island while active.
-    private let focusTotal: Double = 25 * 60
+    // Focus timer (25 min by default, or a preset), shown as a ring in the island while active.
+    private var focusTotal: Double = 25 * 60
     private var focusPausedRemaining: Double = 25 * 60
     private var focusEndsAt: CFTimeInterval?
     private var focusRunning = false
@@ -72,6 +75,29 @@ final class NotchBar {
         }
         notchView.onToggleFocus = { [weak self] in self?.toggleFocus() }
         notchView.onMusicControl = { [weak self] action in self?.musicControl(action) }
+        notchView.onTimer = { [weak self] minutes in self?.startTimer(minutes: minutes) }
+    }
+
+    /// Now Playing source; when set, music buttons use it (works for every app, browsers too).
+    var nowPlaying: NowPlaying?
+
+    /// Always-on mode: while desktop Kiko is out, the island sits flush with the hardware
+    /// notch and only grows for music, timers, events, alerts or when you hover it.
+    func setCollapsedIdle(_ on: Bool) { notchView.collapsedIdle = on }
+    func setHoverToOpen(_ on: Bool) { notchView.hoverToOpen = on }
+    func setTrack(_ t: NowPlaying.Track?) { notchView.setTrack(t) }
+    func setNextEvent(_ e: KikoCalendar.Event?) { notchView.nextEvent = e }
+
+    /// Mini Kiko's reaction to a system alert.
+    enum Reaction { case hop, wave, startled, dance }
+    func react(_ r: Reaction) { notchView.react(r) }
+
+    /// Starts a timer of this many minutes (replaces any running one).
+    func startTimer(minutes: Double) {
+        focusTotal = minutes * 60
+        focusPausedRemaining = focusTotal
+        focusEndsAt = CACurrentMediaTime() + focusTotal
+        focusRunning = true
     }
 
     /// Keeps mini Kiko in step with the real music, mic and camera.
@@ -88,6 +114,7 @@ final class NotchBar {
     /// Places the island at the top centre of this screen. It stays put for
     /// the whole fullscreen session; only the card unfolds when something happens.
     func show(on screen: NSScreen) {
+        notchView.hardwareNotch = screen.notchSize
         let f = screen.frame
         let origin = NSPoint(x: (f.midX - NotchBar.panelSize.width / 2).rounded(),
                              y: f.maxY - NotchBar.panelSize.height)
@@ -158,8 +185,17 @@ final class NotchBar {
         }
     }
 
-    /// Send a transport command to Spotify or Apple Music, whichever is running.
+    /// Play/pause/next/previous: through Now Playing when it's available, else AppleScript
+    /// to Spotify or Apple Music, whichever is running.
     func musicControl(_ action: String) {
+        if let np = nowPlaying, np.available {
+            switch action {
+            case "next": np.next()
+            case "prev": np.previous()
+            default: np.togglePlay()
+            }
+            return
+        }
         let targets: [(bundle: String, name: String)] = [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")]
         guard let target = targets.first(where: { item in
             NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == item.bundle }
@@ -235,7 +271,8 @@ final class NotchBar {
             focusRunning = false
             focusEndsAt = nil
             focusPausedRemaining = focusTotal
-            post("focus done! time for a stretch 🐾", seconds: 10)
+            post(focusTotal >= 20 * 60 ? "focus done! time for a stretch 🐾" : "time's up! ⏰", seconds: 10)
+            notchView.react(.hop)
         }
         guard current != nil else { return }
         guard now >= until else { return }
@@ -368,10 +405,29 @@ private final class NotchView: NSView {
     var focusProvider: (() -> (remaining: Double, total: Double, running: Bool))?
     var onToggleFocus: (() -> Void)?
     var onMusicControl: ((String) -> Void)?
+    var onTimer: ((Double) -> Void)?
+
+    // Live activities and always-on behaviour.
+    private(set) var track: NowPlaying.Track?
+    var nextEvent: KikoCalendar.Event?
+    var hardwareNotch: CGSize?
+    var collapsedIdle = false
+    var hoverToOpen = true
+    private var ambientMusic = false
+    // The island's size follows these springs, for the jelly-like Dynamic Island motion.
+    private var springW: CGFloat = 0, springH: CGFloat = 0, velW: CGFloat = 0, velH: CGFloat = 0
+    private var springReady = false
+    private var collapseBlend: CGFloat = 0
+    private var hoverSince: CFTimeInterval?
+    private var hoverLeftSince: CFTimeInterval?
+    private var hoverOpened = false
+    private var reactionUntil: CFTimeInterval = 0
 
     override var isOpaque: Bool { false }
 
-    func setAmbient(music: Bool, meeting: Bool, behavior: CallBehavior) {
+    func setAmbient(music ambient: Bool, meeting: Bool, behavior: CallBehavior) {
+        ambientMusic = ambient
+        let music = ambient || songPlaying
         let meetingStarted = meeting && !self.meeting
         let musicStarted = music && !self.music
         let quietStarted = (self.meeting || self.music) && !meeting && !music
@@ -465,7 +521,119 @@ private final class NotchView: NSView {
         feedingUntil = 0
         panelNoteUntil = 0
         lastCursorRect = .zero
+        springReady = false
+        velW = 0; velH = 0
+        collapseBlend = 0
+        hoverSince = nil; hoverLeftSince = nil; hoverOpened = false
         needsDisplay = true
+    }
+
+    // MARK: live activities
+
+    private var songPlaying: Bool { (track?.playing ?? false) && (track?.hasSong ?? false) }
+    private var songShown: Bool { (track?.hasSong ?? false) && !meeting }
+
+    /// Minutes until the next event, if it starts within 30 minutes (or is on now).
+    private var eventSoonMinutes: Int? {
+        guard let e = nextEvent else { return nil }
+        let now = Date()
+        if e.start <= now && e.end > now { return 0 }
+        let m = e.start.timeIntervalSince(now) / 60
+        return m <= 30 && m > -1 ? Int(ceil(m)) : nil
+    }
+
+    /// Anything worth keeping the island open for, even in always-on mode.
+    private var liveActivity: Bool {
+        music || focusActive || eventSoonMinutes != nil || message != nil || panelOpen
+    }
+
+    func setTrack(_ t: NowPlaying.Track?) {
+        let wasPlaying = songPlaying
+        track = t
+        if wasPlaying != songPlaying { setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior) }
+        needsDisplay = true
+    }
+
+    func react(_ r: NotchBar.Reaction) {
+        guard !meeting else { return }
+        reactionUntil = time + 2.5
+        switch r {
+        case .hop: startHop()
+        case .wave:
+            activity = .wave
+            activityUntil = time + 2.2
+        case .startled:
+            activity = .startled
+            activityUntil = time + 1.6
+        case .dance:
+            heartsUntil = time + 1.5
+        }
+    }
+
+    /// Where the island wants to be; springs chase this every frame.
+    private func targetSize() -> CGSize {
+        if panelOpen { return CGSize(width: 470, height: 178) }
+        if message != nil { return CGSize(width: 384, height: 118) }
+        if collapsedIdle && !liveActivity && time > reactionUntil {
+            if let n = hardwareNotch { return n }
+            return CGSize(width: 190, height: 0)        // no notch: tucked away until hovered
+        }
+        var w: CGFloat = 236
+        if music && songShown && !focusActive { w = 300 }
+        if eventSoonMinutes != nil && !music { w = max(w, 300) }
+        if let n = hardwareNotch { w = max(w, n.width + 64) }
+        return CGSize(width: w + 10 * smooth(wake), height: 42 + 5 * smooth(wake))
+    }
+
+    /// A damped spring, stepped in small slices so it stays stable at any frame rate.
+    private func stepSpring(_ x: inout CGFloat, _ v: inout CGFloat, to target: CGFloat,
+                            response: CGFloat, damping: CGFloat, dt: CGFloat) {
+        let k = pow(2 * .pi / response, 2)
+        let c = 4 * .pi * damping / response
+        var left = dt
+        while left > 0 {
+            let h = min(left, 1.0 / 240)
+            let a = k * (target - x) - c * v
+            v += a * h
+            x += v * h
+            left -= h
+        }
+    }
+
+    private func updateHover() {
+        guard hoverToOpen, message == nil, !(meeting && behavior == .hide) else {
+            hoverSince = nil; hoverLeftSince = nil
+            return
+        }
+        let m = mouseInView()
+        var zone = islandRect().insetBy(dx: -6, dy: -6)
+        if zone.height < 10 {   // tucked away: a thin strip at the top edge still opens it
+            zone = NSRect(x: bounds.midX - 110, y: bounds.maxY - 8, width: 220, height: 8)
+        }
+        let over = m.map { zone.contains($0) } ?? false
+        if !panelOpen {
+            if over {
+                if hoverSince == nil { hoverSince = time }
+                if let since = hoverSince, time - since > 0.22 {
+                    openPanel()
+                    hoverOpened = true
+                    hoverSince = nil
+                }
+            } else {
+                hoverSince = nil
+            }
+        } else if hoverOpened {
+            let keep = m.map { islandRect().insetBy(dx: -16, dy: -16).contains($0) } ?? false
+            if keep {
+                hoverLeftSince = nil
+            } else {
+                if hoverLeftSince == nil { hoverLeftSince = time }
+                if let since = hoverLeftSince, time - since > 0.35 {
+                    closePanel()
+                    hoverLeftSince = nil
+                }
+            }
+        }
     }
 
     // MARK: clicking the island
@@ -494,6 +662,8 @@ private final class NotchView: NSView {
             let island = islandRect()
             addCursorRect(appleButtonRect(in: island), cursor: .pointingHand)
             addCursorRect(bambooButtonRect(in: island), cursor: .pointingHand)
+            for r in timerChipRects(in: island) { addCursorRect(r, cursor: .pointingHand) }
+            if songShown { for r in panelTransportRects(in: island) { addCursorRect(r, cursor: .pointingHand) } }
         } else {
             let island = islandRect()
             if music && !meeting {
@@ -513,6 +683,14 @@ private final class NotchView: NSView {
                 feedFromPanel(.apple)
             } else if expanded > 0.5, bambooButtonRect(in: island).contains(p) {
                 feedFromPanel(.bamboo)
+            } else if expanded > 0.5, let i = timerChipRects(in: island).firstIndex(where: { $0.contains(p) }) {
+                onTimer?([5.0, 15.0, 25.0][i])
+                heartsUntil = time + 1.2
+            } else if expanded > 0.5, songShown,
+                      let i = panelTransportRects(in: island).firstIndex(where: { $0.contains(p) }) {
+                onMusicControl?(["prev", "playpause", "next"][i])
+            } else if hoverOpened {
+                hoverOpened = false            // a click keeps a hover-opened card open
             } else {
                 closePanel()
             }
@@ -555,6 +733,7 @@ private final class NotchView: NSView {
 
     func closePanel() {
         panelOpen = false
+        hoverOpened = false
         if message == nil { target = 0 }
         nextActivityAt = time + .random(in: 5...10)
         window?.invalidateCursorRects(for: self)
@@ -577,13 +756,25 @@ private final class NotchView: NSView {
     }
 
     private func appleButtonRect(in island: NSRect) -> NSRect {
-        let w = (panelContentWidth(in: island) - 12) / 2
-        return NSRect(x: panelContentX(in: island), y: island.minY + 12, width: w, height: 28)
+        NSRect(x: panelContentX(in: island), y: island.minY + 12, width: 66, height: 26)
     }
 
     private func bambooButtonRect(in island: NSRect) -> NSRect {
         let a = appleButtonRect(in: island)
-        return NSRect(x: a.maxX + 12, y: a.minY, width: a.width, height: a.height)
+        return NSRect(x: a.maxX + 6, y: a.minY, width: 82, height: a.height)
+    }
+
+    /// 5 / 15 / 25 minute timer chips at the bottom right of the card.
+    private func timerChipRects(in island: NSRect) -> [NSRect] {
+        let w: CGFloat = 36, gap: CGFloat = 5
+        let x0 = island.maxX - 18 - (w * 3 + gap * 2)
+        return (0..<3).map { NSRect(x: x0 + CGFloat($0) * (w + gap), y: island.minY + 12, width: w, height: 26) }
+    }
+
+    /// Prev / play-pause / next in the card's Now Playing section.
+    private func panelTransportRects(in island: NSRect) -> [NSRect] {
+        let cx = panelContentX(in: island) + panelContentWidth(in: island) / 2
+        return (0..<3).map { NSRect(x: cx - 52 + CGFloat($0) * 38, y: island.minY + 50, width: 28, height: 28) }
     }
 
     /// Prev / play-pause / next buttons at the island's right edge (music).
@@ -656,6 +847,19 @@ private final class NotchView: NSView {
         if abs(tuckTarget - tucked) < 0.002 { tucked = tuckTarget }
 
         updateMini(dt)
+
+        let goal = targetSize()
+        if !springReady {
+            springW = goal.width; springH = goal.height; velW = 0; velH = 0
+            springReady = true
+        }
+        // Width leads and overshoots a little; height follows slightly softer: a jelly-like morph.
+        let calm = KikoMovement.reduceMotion
+        stepSpring(&springW, &velW, to: goal.width, response: 0.42, damping: calm ? 1 : 0.68, dt: CGFloat(dt))
+        stepSpring(&springH, &velH, to: goal.height, response: 0.5, damping: calm ? 1 : 0.76, dt: CGFloat(dt))
+        let collapseGoal: CGFloat = (collapsedIdle && !liveActivity && time > reactionUntil) ? 1 : 0
+        collapseBlend += (collapseGoal - collapseBlend) * min(1, CGFloat(dt) * 9)
+        updateHover()
 
         // Turn smoothly through edge-on instead of mirror-flipping instantly.
         let desiredFacing: CGFloat = (activity == .walk || activity == .run) ? facing : 1
@@ -957,8 +1161,8 @@ private final class NotchView: NSView {
         // of it and is clipped to its outline, so nothing hangs below it.
         drawIsland(island)
 
-        let miniAlpha = 1 - min(1, e * 6)
-        if miniAlpha > 0.01 {
+        let miniAlpha = (1 - min(1, e * 6)) * (1 - collapseBlend)
+        if miniAlpha > 0.01 && island.height > 8 {
             NSGraphicsContext.saveGraphicsState()
             islandPath(island).addClip()
 
@@ -990,6 +1194,9 @@ private final class NotchView: NSView {
             drawFocusRing(in: island, alpha: miniAlpha)
             if music && !meeting {
                 drawTransport(in: island, alpha: miniAlpha)
+                if songShown && !focusActive { drawArtworkThumb(in: island, alpha: miniAlpha) }
+            } else if let mins = eventSoonMinutes, !focusActive {
+                drawEventChip(minutes: mins, in: island, alpha: miniAlpha)
             }
 
             NSGraphicsContext.restoreGraphicsState()
@@ -1007,12 +1214,9 @@ private final class NotchView: NSView {
     }
 
     private func islandRect() -> NSRect {
-        let e = smooth(expanded)
-        // The clicked card unfolds a little larger than an alert card.
-        let extraW: CGFloat = panelOpen ? 36 : 0
-        let extraH: CGFloat = panelOpen ? 32 : 0
-        let w = 236 + (384 - 236) * e + extraW * e + 10 * smooth(wake)
-        let h = 42 + (118 - 42) * e + extraH * e + 5 * smooth(wake)
+        let goal = targetSize()
+        let w = max(0, min(bounds.width, springReady ? springW : goal.width))
+        let h = max(0, min(bounds.height, springReady ? springH : goal.height))
         return NSRect(x: (bounds.width - w) / 2, y: bounds.maxY - h, width: w, height: h)
     }
 
@@ -1234,6 +1438,8 @@ private final class NotchView: NSView {
         case 1: // pause (music is playing when controls show)
             NSBezierPath(rect: NSRect(x: center.x - 4.5, y: center.y - h / 2, width: 3, height: h)).fill()
             NSBezierPath(rect: NSRect(x: center.x + 1.5, y: center.y - h / 2, width: 3, height: h)).fill()
+        case 3: // play
+            triangle(1)
         default: // next: right triangle + bar
             triangle(1)
             NSBezierPath(rect: NSRect(x: center.x + 3.6, y: center.y - h / 2, width: 2.4, height: h)).fill()
@@ -1423,7 +1629,7 @@ private final class NotchView: NSView {
     }
 
     private func islandPath(_ r: NSRect) -> NSBezierPath {
-        let radius = min(14, r.height / 2)
+        let radius = max(0, min(14, r.height / 2, r.width / 2))
         let p = NSBezierPath()
         p.move(to: NSPoint(x: r.minX, y: r.maxY))
         p.line(to: NSPoint(x: r.minX, y: r.minY + radius))
@@ -1546,6 +1752,19 @@ private final class NotchView: NSView {
         let stats = statsProvider?() ?? Stats()
         let contentX = panelContentX(in: island)
         let contentW = panelContentWidth(in: island)
+
+        // Bottom row, in both layouts: feed buttons on the left, timer presets on the right.
+        drawFeedButton(title: "🍎 Apple", rect: appleButtonRect(in: island), alpha: alpha)
+        drawFeedButton(title: "🎋 Bamboo", rect: bambooButtonRect(in: island), alpha: alpha)
+        for (i, r) in timerChipRects(in: island).enumerated() {
+            drawChip(["5m", "15m", "25m"][i], rect: r, alpha: alpha)
+        }
+
+        if songShown, let t = track {
+            drawSong(t, x: contentX, width: contentW, island: island, alpha: alpha)
+            return
+        }
+
         let titleAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 13, weight: .bold),
             .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha),
@@ -1569,6 +1788,10 @@ private final class NotchView: NSView {
             note = kind == .apple ? "crunch crunch 🍎" : "nom nom 🎋"
         } else if time < panelNoteUntil {
             note = "thank you ♥"
+        } else if let e = nextEvent {
+            let f = DateFormatter()
+            f.timeStyle = .short
+            note = "📅 \(e.title) · \(e.start <= Date() ? "now" : f.string(from: e.start))"
         } else {
             note = "🐾 \(stats.today.steps) steps · 🍎 \(stats.today.snacks) snacks today"
         }
@@ -1591,9 +1814,115 @@ private final class NotchView: NSView {
         drawStatBar(label: "🍽 Hungry", value: stats.hunger / 100,
                     color: NSColor(calibratedRed: 1, green: 0.5, blue: 0.45, alpha: alpha),
                     x: contentX, y: barY0 - 36, width: contentW, alpha: alpha)
+    }
 
-        drawFeedButton(title: "🍎 Apple", rect: appleButtonRect(in: island), alpha: alpha)
-        drawFeedButton(title: "🎋 Bamboo", rect: bambooButtonRect(in: island), alpha: alpha)
+    /// Now Playing in the card: artwork, title and artist, progress, and controls.
+    private func drawSong(_ t: NowPlaying.Track, x: CGFloat, width: CGFloat, island: NSRect, alpha: CGFloat) {
+        let art = NSRect(x: x, y: island.maxY - 18 - 48, width: 48, height: 48)
+        drawArtwork(t.artwork, in: art, radius: 10, alpha: alpha)
+
+        let tx = art.maxX + 10, tw = max(10, x + width - tx)
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        (t.title as NSString).draw(in: NSRect(x: tx, y: art.maxY - 18, width: tw, height: 17), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold),
+            .foregroundColor: NSColor(calibratedWhite: 0.97, alpha: alpha), .paragraphStyle: para])
+        let sub = t.artist.isEmpty ? t.album : t.artist
+        (sub as NSString).draw(in: NSRect(x: tx, y: art.maxY - 35, width: tw, height: 15), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor(calibratedWhite: 0.65, alpha: alpha), .paragraphStyle: para])
+        if !t.playing {
+            ("paused" as NSString).draw(at: NSPoint(x: tx, y: art.minY), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)])
+        }
+
+        // Progress bar with times.
+        let barY = art.minY - 14
+        let bar = NSRect(x: x, y: barY, width: width, height: 4)
+        NSColor(calibratedWhite: 1, alpha: 0.14 * alpha).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: 2, yRadius: 2).fill()
+        if t.duration > 0 {
+            let frac = CGFloat(min(1, max(0, t.position / t.duration)))
+            NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha).setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: barY, width: max(4, width * frac), height: 4),
+                         xRadius: 2, yRadius: 2).fill()
+            let small: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium),
+                .foregroundColor: NSColor(calibratedWhite: 0.55, alpha: alpha)]
+            let left = clock(t.position) as NSString, right = ("-" + clock(max(0, t.duration - t.position))) as NSString
+            left.draw(at: NSPoint(x: x, y: barY - 13), withAttributes: small)
+            right.draw(at: NSPoint(x: x + width - right.size(withAttributes: small).width, y: barY - 13), withAttributes: small)
+        }
+
+        for (i, r) in panelTransportRects(in: island).enumerated() {
+            let hovered = mouseInView().map { r.contains($0) } ?? false
+            NSColor(calibratedWhite: 1, alpha: (hovered ? 0.2 : 0.1) * alpha).setFill()
+            NSBezierPath(ovalIn: r).fill()
+            let glyph = i == 1 ? (t.playing ? 1 : 3) : (i == 0 ? 0 : 2)
+            drawTransportGlyph(glyph, center: NSPoint(x: r.midX, y: r.midY),
+                               color: NSColor(calibratedWhite: 1, alpha: 0.95 * alpha))
+        }
+    }
+
+    private func clock(_ secs: Double) -> String {
+        let s = Int(max(0, secs.isFinite ? secs : 0))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    private func drawArtwork(_ image: NSImage?, in r: NSRect, radius: CGFloat, alpha: CGFloat) {
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).addClip()
+        if let img = image {
+            NSGraphicsContext.current?.imageInterpolation = .high
+            img.draw(in: r, from: .zero, operation: .sourceOver, fraction: alpha)
+        } else {
+            NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: 0.25 * alpha).setFill()
+            r.fill()
+            ("♪" as NSString).draw(at: NSPoint(x: r.midX - 6, y: r.midY - 9), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 16, weight: .bold),
+                .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.8 * alpha)])
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Album art at the left of the small island while a song plays.
+    private func drawArtworkThumb(in island: NSRect, alpha: CGFloat) {
+        let side = min(24, island.height - 14)
+        guard side > 8 else { return }
+        drawArtwork(track?.artwork, in: NSRect(x: island.minX + 12, y: island.midY - side / 2, width: side, height: side),
+                    radius: 6, alpha: alpha)
+    }
+
+    /// "Standup · 12m" at the right of the small island when an event is coming up.
+    private func drawEventChip(minutes: Int, in island: NSRect, alpha: CGFloat) {
+        guard let e = nextEvent, island.height > 20 else { return }
+        let when = minutes <= 0 ? "now" : "\(minutes)m"
+        var title = e.title
+        if title.count > 14 { title = String(title.prefix(13)) + "…" }
+        let text = "\(title) · \(when)" as NSString
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: 0.92, alpha: alpha)]
+        let size = text.size(withAttributes: attrs)
+        let x = island.maxX - 14 - size.width
+        let dot = NSRect(x: x - 11, y: island.midY - 3.5, width: 7, height: 7)
+        e.color.withAlphaComponent(alpha).setFill()
+        NSBezierPath(ovalIn: dot).fill()
+        text.draw(at: NSPoint(x: x, y: island.midY - size.height / 2), withAttributes: attrs)
+    }
+
+    /// A dark chip button (timer presets).
+    private func drawChip(_ title: String, rect: NSRect, alpha: CGFloat) {
+        let hovered = mouseInView().map { rect.contains($0) } ?? false
+        let path = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
+        NSColor(calibratedWhite: 1, alpha: (hovered ? 0.22 : 0.12) * alpha).setFill()
+        path.fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: 0.95, alpha: alpha)]
+        let size = (title as NSString).size(withAttributes: attrs)
+        (title as NSString).draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attrs)
     }
 
     private func panelSprite() -> Sprite {
@@ -1643,7 +1972,7 @@ private final class NotchView: NSView {
         path.lineWidth = 1
         path.stroke()
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
             .foregroundColor: NSColor(red: 0.27, green: 0.16, blue: 0.11, alpha: alpha)
         ]
         let size = (title as NSString).size(withAttributes: attrs)

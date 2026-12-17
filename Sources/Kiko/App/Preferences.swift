@@ -17,7 +17,7 @@ enum KikoPrefs {
         pet.festivals = d.object(forKey: "kiko.festivals") as? Bool ?? true
         pet.musicDances = d.object(forKey: "kiko.music") as? Bool ?? true
         pet.snowEnabled = d.object(forKey: "kiko.snow") as? Bool ?? false
-        pet.notchLounge = d.object(forKey: "kiko.notch") as? Bool ?? true
+        pet.notchLounge = KikoNotch.mode != .off
         pet.callBehavior = CallBehavior(rawValue: d.string(forKey: "kiko.calls") ?? "") ?? .quiet
     }
 
@@ -32,7 +32,10 @@ enum KikoPrefs {
     static func setFestivals(_ pet: Pet, _ on: Bool) { pet.festivals = on; d.set(on, forKey: "kiko.festivals") }
     static func setMusic(_ pet: Pet, _ on: Bool) { pet.musicDances = on; d.set(on, forKey: "kiko.music") }
     static func setSnow(_ pet: Pet, _ on: Bool) { pet.snowEnabled = on; d.set(on, forKey: "kiko.snow") }
-    static func setNotch(_ pet: Pet, _ on: Bool) { pet.notchLounge = on; d.set(on, forKey: "kiko.notch") }
+    static func setNotch(_ pet: Pet, _ on: Bool) {
+        KikoNotch.mode = on ? (KikoNotch.mode == .off ? .fullScreen : KikoNotch.mode) : .off
+        pet.notchLounge = on
+    }
     static func setCalls(_ pet: Pet, _ b: CallBehavior) { pet.callBehavior = b; d.set(b.rawValue, forKey: "kiko.calls") }
 
     static func setWindows(_ pet: Pet, _ on: Bool) {
@@ -175,5 +178,62 @@ enum KikoMovement {
     /// On when chosen here, or when the Mac's own Accessibility → Reduce motion is on.
     static var reduceMotion: Bool {
         reduceMotionSetting || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+}
+
+/// Notch settings (Settings → Notch). Read by Pet when it sets up the notch and its live data.
+enum KikoNotch {
+    private static var d: UserDefaults { .standard }
+
+    enum Mode: Int, CaseIterable {
+        case off = 0, fullScreen = 1, always = 2
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .fullScreen: return "Full screen only"
+            case .always: return "Always"
+            }
+        }
+    }
+
+    /// Older versions saved a plain on/off ("kiko.notch"); on meant full screen only.
+    static var mode: Mode {
+        get {
+            if let v = d.object(forKey: "kiko.notchMode") as? Int, let m = Mode(rawValue: v) { return m }
+            return (d.object(forKey: "kiko.notch") as? Bool ?? true) ? .fullScreen : .off
+        }
+        set {
+            d.set(newValue.rawValue, forKey: "kiko.notchMode")
+            d.set(newValue != .off, forKey: "kiko.notch")
+        }
+    }
+
+    private static func flag(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: key) as? Bool ?? fallback }
+
+    static var hoverToOpen: Bool {
+        get { flag("kiko.notch.hover", true) }
+        set { d.set(newValue, forKey: "kiko.notch.hover") }
+    }
+    static var nowPlaying: Bool {
+        get { flag("kiko.notch.nowPlaying", true) }
+        set { d.set(newValue, forKey: "kiko.notch.nowPlaying") }
+    }
+    /// Off until you turn it on, because it asks for calendar access.
+    static var calendar: Bool {
+        get { flag("kiko.notch.calendar", false) }
+        set { d.set(newValue, forKey: "kiko.notch.calendar") }
+    }
+    static var alertPower: Bool {
+        get { flag("kiko.notch.alertPower", true) }
+        set { d.set(newValue, forKey: "kiko.notch.alertPower") }
+    }
+    /// Off until you turn it on, because macOS asks for Bluetooth permission.
+    static var alertBluetooth: Bool {
+        get { flag("kiko.notch.alertBluetooth", false) }
+        set { d.set(newValue, forKey: "kiko.notch.alertBluetooth") }
+    }
+    static var alertNetwork: Bool {
+        get { flag("kiko.notch.alertNetwork", true) }
+        set { d.set(newValue, forKey: "kiko.notch.alertNetwork") }
     }
 }

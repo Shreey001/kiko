@@ -62,3 +62,10 @@ echo "needs|Claude needs your OK" >> ~/.kiko/inbox
 - `Sources/Kiko/Features/`: the fullscreen notch, agent alerts, weather, reminders, battery, music/mic/camera detection
 - `Sources/Kiko/UI/`: Kiko Home (with the Today tab), Settings, the welcome guide, the menu status card, and `Theme.swift` (all colours, light and dark)
 - `Sources/Kiko/Sprites/`: every sprite, grouped by action (Idle, Moving, Hanging, Play, Moods, Food, Props, Festive), plus `sprites.json` (their real sizes). Code asks for sprites by name only, so moving one between folders is safe.
+
+## Licence
+
+Kiko is free software under the **GNU General Public License v3.0** (see `LICENSE`).
+Its notch features adapt code from [boring.notch](https://github.com/TheBoredTeam/boring.notch) and
+[DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (both GPL-3.0), and bundle
+MediaRemoteAdapter (BSD 3-Clause). Credits and notices are in `THIRD_PARTY_NOTICES`.

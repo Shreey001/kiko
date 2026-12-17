@@ -5,7 +5,7 @@ import SwiftUI
 /// Everything that used to live in the long Settings submenu is here.
 final class SettingsWindow: NSWindow {
     init(pet: Pet, onShowWelcome: @escaping () -> Void) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 470),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 500),
                    styleMask: [.titled, .closable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Kiko Settings"
@@ -26,13 +26,14 @@ final class SettingsWindow: NSWindow {
 }
 
 private enum SettingsTab: String, CaseIterable {
-    case general = "General", behaviour = "Behaviour", movement = "Movement", effects = "Effects", alerts = "Agent alerts"
+    case general = "General", behaviour = "Behaviour", movement = "Movement", notch = "Notch", effects = "Effects", alerts = "Agent alerts"
 
     var art: String {
         switch self {
         case .general: return "icon_settings"
         case .behaviour: return "icon_steps"
         case .movement: return "icon_comehere"
+        case .notch: return "icon_dance"
         case .effects: return "icon_effects"
         case .alerts: return "icon_alerts"
         }
@@ -43,6 +44,7 @@ private enum SettingsTab: String, CaseIterable {
         case .general: return "gearshape"
         case .behaviour: return "pawprint"
         case .movement: return "figure.walk"
+        case .notch: return "capsule.fill"
         case .effects: return "sparkles"
         case .alerts: return "bell.badge"
         }
@@ -65,7 +67,7 @@ private struct KikoSettingsView: View {
                             Text(t.rawValue).font(.system(size: 11, weight: tab == t ? .semibold : .regular))
                                 .foregroundColor(tab == t ? .primary : .secondary)
                         }
-                        .frame(width: 90, height: 58)
+                        .frame(width: 80, height: 58)
                         .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Color.primary.opacity(0.08) : .clear))
                         .contentShape(Rectangle())
                     }
@@ -79,13 +81,14 @@ private struct KikoSettingsView: View {
                 case .general: GeneralTab(pet: pet, onShowWelcome: onShowWelcome)
                 case .behaviour: BehaviourTab(pet: pet)
                 case .movement: MovementTab()
+                case .notch: NotchTab(pet: pet)
                 case .effects: EffectsTab(pet: pet)
                 case .alerts: AlertsTab(pet: pet)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 520, height: 470)
+        .frame(width: 540, height: 500)
         .tint(.kikoTerracotta)
     }
 }
@@ -164,7 +167,6 @@ private struct BehaviourTab: View {
     @State private var stay: Bool
     @State private var windows: Bool
     @State private var music: Bool
-    @State private var notch: Bool
     @State private var calls: CallBehavior
 
     init(pet: Pet) {
@@ -173,7 +175,6 @@ private struct BehaviourTab: View {
         _stay = State(initialValue: pet.stayIdle)
         _windows = State(initialValue: pet.windowAdventures)
         _music = State(initialValue: pet.musicDances)
-        _notch = State(initialValue: pet.notchLounge)
         _calls = State(initialValue: pet.callBehavior)
     }
 
@@ -192,11 +193,6 @@ private struct BehaviourTab: View {
                     RowLabel(title: "Climb on my windows", hint: "Sits, peeks and hangs from window edges.")
                 }
                 .onChange(of: windows) { KikoPrefs.setWindows(pet, $0) }
-                Toggle(isOn: $notch) {
-                    RowLabel(title: "Wait in the notch in full screen",
-                             hint: "A tiny Kiko waits in a black island at the top and shows alerts there.")
-                }
-                .onChange(of: notch) { KikoPrefs.setNotch(pet, $0) }
             }
             Section("Music and calls") {
                 Toggle(isOn: $music) {
@@ -280,6 +276,82 @@ private struct MovementTab: View {
                                 : "Less wobble and bounce. Also follows your Mac's Accessibility setting.")
                 }
                 .onChange(of: reduce) { KikoMovement.setReduceMotion($0) }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Notch
+
+private struct NotchTab: View {
+    let pet: Pet
+    @State private var mode = KikoNotch.mode
+    @State private var hover = KikoNotch.hoverToOpen
+    @State private var nowPlaying = KikoNotch.nowPlaying
+    @State private var calendar = KikoNotch.calendar && KikoCalendar.authorized
+    @State private var calendarNote = ""
+    @State private var power = KikoNotch.alertPower
+    @State private var bluetooth = KikoNotch.alertBluetooth
+    @State private var network = KikoNotch.alertNetwork
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: $mode) {
+                    ForEach(KikoNotch.Mode.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    RowLabel(title: "Show the island", hint: mode == .always
+                             ? "Sits flush with your notch and opens up for music, timers, events and alerts."
+                             : mode == .fullScreen ? "Only while an app is full screen; mini Kiko lives there."
+                             : "No island at the top of the screen.")
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: mode) { KikoNotch.mode = $0; pet.applyNotchSettings() }
+                Toggle(isOn: $hover) {
+                    RowLabel(title: "Open when you hover", hint: "Rest the pointer on the island to see her card.")
+                }
+                .onChange(of: hover) { KikoNotch.hoverToOpen = $0; pet.applyNotchSettings() }
+            }
+            Section("Live activities") {
+                Toggle(isOn: $nowPlaying) {
+                    RowLabel(title: "Now Playing", hint: "Song, artwork and controls for any app, browsers too. Kiko dances along.")
+                }
+                .onChange(of: nowPlaying) { KikoNotch.nowPlaying = $0; pet.applyNotchSettings() }
+                Toggle(isOn: $calendar) {
+                    RowLabel(title: "Next event", hint: calendarNote.isEmpty
+                             ? "Shows what's coming up and gives you a heads-up 5 minutes before."
+                             : calendarNote)
+                }
+                .onChange(of: calendar) { on in
+                    guard on else { KikoNotch.calendar = false; pet.applyNotchSettings(); return }
+                    pet.calendar.requestAccess { ok in
+                        KikoNotch.calendar = ok
+                        if !ok {
+                            calendar = false
+                            calendarNote = "Kiko needs calendar access. Turn it on in System Settings → Privacy & Security → Calendars."
+                        }
+                        pet.applyNotchSettings()
+                    }
+                }
+                HStack {
+                    RowLabel(title: "Timers", hint: "5, 15 and 25 minute buttons are in her card.")
+                    Spacer()
+                }
+            }
+            Section("Alerts") {
+                Toggle(isOn: $power) {
+                    RowLabel(title: "Charging and battery", hint: "Plugged in, low battery, fully charged.")
+                }
+                .onChange(of: power) { KikoNotch.alertPower = $0; pet.applyNotchSettings() }
+                Toggle(isOn: $bluetooth) {
+                    RowLabel(title: "Headphones and Bluetooth", hint: "AirPods and other devices connecting. macOS will ask for Bluetooth access.")
+                }
+                .onChange(of: bluetooth) { KikoNotch.alertBluetooth = $0; pet.applyNotchSettings() }
+                Toggle(isOn: $network) {
+                    RowLabel(title: "Internet connection", hint: "When the internet drops and when it's back.")
+                }
+                .onChange(of: network) { KikoNotch.alertNetwork = $0; pet.applyNotchSettings() }
             }
         }
         .formStyle(.grouped)

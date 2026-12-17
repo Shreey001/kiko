@@ -154,6 +154,12 @@ final class Pet {
     let laserGame = LaserGame()
     let butterflyGame = ButterflyGame()
     let notch = NotchBar()
+    // Live data for the notch (Settings → Notch).
+    let nowPlaying = NowPlaying()
+    let systemEvents = SystemEvents()
+    let calendar = KikoCalendar()
+    private var remindedEvents = Set<String>()
+    private var lastCalendarRefresh: Double = -1000
     private(set) var stats = Stats.load()
     private(set) var power = PowerState.read()
     var wander = true
@@ -408,6 +414,11 @@ final class Pet {
         // Clicked notch card: live stats plus Apple/Bamboo feeding.
         notch.statsProvider = { [weak self] in self?.stats ?? Stats() }
         notch.onFeed = { [weak self] kind in self?.feedNotch(kind) }
+        notch.nowPlaying = nowPlaying
+        nowPlaying.onChange = { [weak self] t in self?.notch.setTrack(t.hasSong ? t : nil) }
+        calendar.onChange = { [weak self] e in self?.notch.setNextEvent(e) }
+        systemEvents.onEvent = { [weak self] e in self?.systemEvent(e) }
+        applyNotchSettings()
         weather.refreshIfNeeded()
         act("desk_wave", say: "hi, i'm kiko 🎋", for: 3) { [weak self] in self?.idle() }
         nextReactAt = clock + .random(in: 10...15)     // say hi, then go for a walk
@@ -438,6 +449,9 @@ final class Pet {
 
     func stop() {
         frames.stop()
+        nowPlaying.stop()
+        systemEvents.stop()
+        calendar.stop()
         stopTypingMonitor()
         typingDemoTimer?.invalidate()
         notch.hide()
@@ -1134,6 +1148,7 @@ final class Pet {
         view.bubble = nil
         bamboo.setVisible(false)
         food.pickUp()
+        syncNotch()            // always-on notch: mini Kiko moves into the island
     }
 
     func show() {
@@ -1144,6 +1159,7 @@ final class Pet {
         place()
         if quiet || meetingHidden { window.alphaValue = 0 } else { window.alphaValue = 1; window.orderFrontRegardless() }
         act("desk_wave", say: "i'm back! 🎋", for: 2) { [weak self] in self?.idle() }
+        syncNotch()            // always-on notch: back to sitting flush with the notch
     }
 
     private func fade(to a: CGFloat, over secs: Double = 0.5) {
@@ -3042,6 +3058,8 @@ final class Pet {
     /// Twice a second: power, reminders, agent inbox, weather and away detection.
     private func slowChecks() {
         motionScale = KikoMovement.reduceMotion ? 0.3 : 1
+        calendarChecks()
+        if KikoNotch.mode == .always && !quiet { syncNotch() }   // follows display changes
         // reminders
         for r in Reminders.takeDue() {
             NSSound(named: NSSound.Name("Glass"))?.play()
@@ -3056,8 +3074,18 @@ final class Pet {
         let p = PowerState.read()
         if p != power {
             let was = power.look
+            let oldPower = power
             power = p
             if p.look == .charged && was != .charged { chargeStartedAt = clock }
+            if KikoNotch.alertPower && notch.isVisible {
+                if p.charging && !oldPower.charging {
+                    notch.post("⚡ charging · \(p.percent)%", seconds: 3.5); notch.react(.hop)
+                } else if p.look == .low && was != .low {
+                    notch.post("🪫 \(p.percent)% battery left", seconds: 5); notch.react(.startled)
+                } else if p.plugged && p.percent >= 100 && oldPower.percent < 100 {
+                    notch.post("🔋 fully charged", seconds: 3.5); notch.react(.wave)
+                }
+            }
             if p.look == .charged && was != .charged && KikoPrefs.chargeEffect && [.idle, .act, .walk, .peek].contains(mode) {
                 burst(.zap, 8); burst(.sparkle, 10)
                 act("shock", say: "zap! ⚡ charging up!", for: 1.8) { [weak self] in self?.idle() }
@@ -3117,11 +3145,72 @@ final class Pet {
     }
 
     /// Keeps the notch around exactly while a fullscreen app owns Kiko's screen.
+    /// Shows the notch island per Settings → Notch: in full-screen apps, or always.
+    /// In always-on mode it sits flush with the hardware notch while desktop Kiko is out,
+    /// and mini Kiko moves in when desktop Kiko is hidden or a full-screen app is up.
     private func syncNotch() {
-        if quiet && notchLounge {
+        let m = KikoNotch.mode
+        if m == .off || !notchLounge { notch.hide(); return }
+        if quiet {
+            notch.setCollapsedIdle(false)
             notch.show(on: screen)
+        } else if m == .always, let s = NSScreen.kikoNotchScreen {
+            notch.setCollapsedIdle(mode != .hidden)
+            notch.show(on: s)
         } else {
             notch.hide()
+        }
+    }
+
+    /// Refreshes the next event each minute and gives a heads-up 5 minutes before it starts.
+    private func calendarChecks() {
+        guard KikoNotch.calendar, KikoCalendar.authorized else { return }
+        if clock - lastCalendarRefresh > 60 { lastCalendarRefresh = clock; calendar.refresh() }
+        guard let e = calendar.next, !remindedEvents.contains(e.id) else { return }
+        let secs = e.start.timeIntervalSinceNow
+        guard secs > 0, secs <= 300 else { return }
+        remindedEvents.insert(e.id)
+        let mins = max(1, Int((secs / 60).rounded(.up)))
+        if notch.isVisible {
+            notch.post("📅 \(e.title) in \(mins) min", seconds: 10)
+            notch.react(.wave)
+        } else {
+            deliver("📅 \(e.title) in \(mins) min", urgent: false, seconds: 8)
+        }
+    }
+
+    /// Applies Settings → Notch: visibility, hover, and starts or stops the live data.
+    func applyNotchSettings() {
+        notchLounge = KikoNotch.mode != .off
+        notch.setHoverToOpen(KikoNotch.hoverToOpen)
+        if KikoNotch.nowPlaying { nowPlaying.start() } else { nowPlaying.stop(); notch.setTrack(nil) }
+        if KikoNotch.calendar && KikoCalendar.authorized { calendar.start() } else { calendar.stop(); notch.setNextEvent(nil) }
+        systemEvents.setBluetooth(KikoNotch.alertBluetooth)
+        systemEvents.setNetwork(KikoNotch.alertNetwork)
+        syncNotch()
+    }
+
+    /// A short system notice: in the notch when it's showing, otherwise from desktop Kiko.
+    private func systemNotice(_ text: String, reaction: NotchBar.Reaction, seconds: Double = 4) {
+        if notch.isVisible {
+            notch.post(text, seconds: seconds)
+            notch.react(reaction)
+        } else if !quiet, [.idle, .act, .walk].contains(mode) {
+            let pose = reaction == .startled ? "life_startled" : "desk_wave"
+            act(pose, say: text, for: min(seconds, 3.5)) { [weak self] in self?.idle() }
+        }
+    }
+
+    private func systemEvent(_ e: SystemEvents.Event) {
+        switch e {
+        case .bluetoothConnected(let name, let headphones):
+            systemNotice(headphones ? "🎧 \(name) connected" : "✨ \(name) connected", reaction: headphones ? .dance : .wave)
+        case .bluetoothDisconnected(let name, let headphones):
+            systemNotice(headphones ? "🎧 \(name) disconnected" : "\(name) disconnected", reaction: .wave, seconds: 3)
+        case .offline:
+            systemNotice("uh oh, the internet's gone 📡", reaction: .startled)
+        case .online:
+            systemNotice("back online! ✨", reaction: .hop, seconds: 3)
         }
     }
 

@@ -13,6 +13,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Kiko.iconset
 cp "$BIN/Kiko" "$APP/Contents/MacOS/Kiko"
 cp -R Sources/Kiko/Sprites "$APP/Contents/Resources/Sprites"
 
+# Now Playing helper (MediaRemoteAdapter, BSD-3, from boring.notch): read through /usr/bin/perl
+mkdir -p "$APP/Contents/Frameworks"
+cp -R Vendor/MediaRemoteAdapter.framework "$APP/Contents/Frameworks/"
+cp Vendor/mediaremote-adapter.pl "$APP/Contents/Resources/"
+cp LICENSE THIRD_PARTY_NOTICES "$APP/Contents/Resources/"
+
 echo "› making the icon…"
 for s in 16 32 128 256 512; do
   sips -z $s $s AppIcon-1024.png --out "build/Kiko.iconset/icon_${s}x${s}.png" >/dev/null
@@ -36,6 +42,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCalendarsUsageDescription</key><string>Kiko shows your next event in the notch and reminds you before it starts.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Kiko shows your next event in the notch and reminds you before it starts.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Kiko says hello when your AirPods or other Bluetooth devices connect.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Kiko controls Music and Spotify from the notch.</string>
 </dict></plist>
 PLIST
 
