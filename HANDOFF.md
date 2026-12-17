@@ -201,3 +201,7 @@ User: swipe to another desktop → desktop Kiko gone until restart, even after s
 
 - Music now means a real song from Now Playing (`songIsPlaying`: track playing, not Kiko's own bundle, 2.5 s blip smoothing). System sounds, notification dings, her own noises and the speech voice no longer count. Fallback when the Now Playing helper isn't running: CoreAudio output users minus SystemSoundServer/coreaudiod/notification/speech processes.
 - While a song plays, desktop Kiko dances in stints of 25–45 s, then lives normally for 25–50 s, roughly half and half (`danceStintEnds`, `nextMusicDanceAt`). The manual Dance button still dances until stopped.
+
+## Fix: ⌥P did nothing (17 Dec, night)
+
+Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` failed silently. `HotKeys.register` now returns whether it worked; AppDelegate falls back to ⌥⌘P / ⌥⌘M and Settings shows whichever is active (`HotKeys.recapLabel/muteLabel`). With nothing unread, the recap now says "no new notifications 🎋" instead of re-reading old ones.

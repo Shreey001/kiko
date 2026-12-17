@@ -572,7 +572,7 @@ private struct NotificationsTab: View {
                 }
                 .onChange(of: readAloud) { KikoUpdates.readAloud = $0 }
                 HStack {
-                    RowLabel(title: "Hear what you missed", hint: "Press ⌥P anywhere and Kiko sums it up for you.")
+                    RowLabel(title: "Hear what you missed", hint: "Press \(HotKeys.recapLabel) anywhere and Kiko sums it up for you.")
                     Spacer()
                     Button("Tell me") { pet.recapNow() }
                 }
@@ -625,7 +625,7 @@ private struct SoundTab: View {
         Form {
             Section {
                 Toggle(isOn: $on) {
-                    RowLabel(title: "Sounds", hint: "Chirps, purrs, munching and the odd snore. ⌥M anywhere to mute.")
+                    RowLabel(title: "Sounds", hint: "Chirps, purrs, munching and the odd snore. \(HotKeys.muteLabel) anywhere to mute.")
                 }
                 .onChange(of: on) { KikoUpdates.sounds = $0 }
                 HStack {
@@ -652,7 +652,7 @@ private struct SoundTab: View {
                 }
                 .onChange(of: voice) { KikoUpdates.voice = $0 }
                 HStack {
-                    RowLabel(title: "Hear it", hint: "Used when Read aloud is on, and for ⌥P.")
+                    RowLabel(title: "Hear it", hint: "Used when Read aloud is on, and for \(HotKeys.recapLabel).")
                     Spacer()
                     Button("Hear it") { KikoVoice.shared.say("Hi! I'm Kiko. Claude just finished your notch fix.") }
                 }

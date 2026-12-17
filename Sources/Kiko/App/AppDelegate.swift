@@ -14,11 +14,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.start()
         installKeyboardShortcuts()
         // Anywhere on the Mac: ⌥P hear what you missed, ⌥M mute her sounds.
-        HotKeys.shared.register(keyCode: 35, modifiers: 2048) { [weak self] in self?.pet.recapNow() }
-        HotKeys.shared.register(keyCode: 46, modifiers: 2048) {
+        // If another app (Doki uses the same keys) already owns ⌥P / ⌥M, fall back to ⌥⌘P / ⌥⌘M.
+        let option = 2048, optionCommand = 2048 | 256
+        let recap: () -> Void = { [weak self] in self?.pet.recapNow() }
+        if !HotKeys.shared.register(keyCode: 35, modifiers: option, recap),
+           HotKeys.shared.register(keyCode: 35, modifiers: optionCommand, recap) { HotKeys.recapLabel = "⌥⌘P" }
+        let mute: () -> Void = {
             KikoUpdates.sounds.toggle()
             if !KikoUpdates.sounds { SoundBoard.shared.stopAll() } else { SoundBoard.shared.play(.chirp) }
         }
+        if !HotKeys.shared.register(keyCode: 46, modifiers: option, mute),
+           HotKeys.shared.register(keyCode: 46, modifiers: optionCommand, mute) { HotKeys.muteLabel = "⌥⌘M" }
         pet.notch.onOpenSettings = { [weak self] page in
             self?.openSettings(page == "effects" ? .effects : .notch)
         }

@@ -1224,8 +1224,12 @@ final class Pet {
     /// ⌥P: Kiko sums up what you missed (or the last few updates), out loud.
     func recapNow(spoken: Bool = true) {
         let news = KikoNews.shared
-        let items = news.unread.isEmpty ? Array(news.recent.prefix(3)) : news.unread
-        guard !items.isEmpty else { tell("nothing new 🎋 all quiet!", urgent: false, seconds: 3, spoken: spoken); return }
+        let items = news.unread
+        guard !items.isEmpty else {
+            tell(["no new notifications 🎋", "nothing new, all quiet! 🎋", "no news yet ✨"].randomElement()!,
+                 urgent: false, seconds: 3.5, spoken: spoken)
+            return
+        }
         Summarizer.recap(items) { [weak self] text in
             self?.tell(text, urgent: false, seconds: 12, spoken: spoken)
             news.markRead()

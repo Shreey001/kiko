@@ -8,14 +8,22 @@ final class HotKeys {
     private var refs: [EventHotKeyRef?] = []
     private var handler: EventHandlerRef?
 
-    func register(keyCode: Int, modifiers: Int, _ action: @escaping () -> Void) {
+    /// The shortcuts actually in use, for Settings (another app, such as Doki, may already own ⌥P / ⌥M).
+    static var recapLabel = "⌥P"
+    static var muteLabel = "⌥M"
+
+    /// Registers the shortcut; returns false if another app already owns it.
+    @discardableResult
+    func register(keyCode: Int, modifiers: Int, _ action: @escaping () -> Void) -> Bool {
         installHandler()
         let id = UInt32(actions.count + 1)
-        actions[id] = action
         var ref: EventHotKeyRef?
         let hkID = EventHotKeyID(signature: OSType(0x4B494B4F), id: id)   // 'KIKO'
-        RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hkID, GetApplicationEventTarget(), 0, &ref)
+        let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hkID, GetApplicationEventTarget(), 0, &ref)
+        guard status == noErr else { NowPlaying.log("hotkey \(keyCode)/\(modifiers) taken: \(status)"); return false }
+        actions[id] = action
         refs.append(ref)
+        return true
     }
 
     private func installHandler() {
