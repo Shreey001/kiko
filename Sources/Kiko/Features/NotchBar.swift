@@ -113,6 +113,14 @@ final class NotchBar {
         set { notchView.onOpenSettings = newValue }
     }
 
+    /// Called when the card's dance button is pressed (true = start, false = stop).
+    var onDance: ((Bool) -> Void)? {
+        get { notchView.onDance }
+        set { notchView.onDance = newValue }
+    }
+    /// Notch Kiko dances (or stops) without music, in step with desktop Kiko.
+    func setDancing(_ on: Bool, seconds: Double = 30) { notchView.setManualDance(on, seconds: seconds) }
+
     /// Mini Kiko's reaction to a system alert.
     enum Reaction { case hop, wave, startled, dance }
     func react(_ r: Reaction) { notchView.react(r) }
@@ -457,6 +465,9 @@ private final class NotchView: NSView {
     var onTimerControl: ((String) -> Void)?
     var infoProvider: (() -> NotchBar.Info)?
     var onOpenSettings: ((String) -> Void)?
+    var onDance: ((Bool) -> Void)?
+    private var manualDanceUntil: CFTimeInterval = -1
+    private var manualDancing: Bool { time < manualDanceUntil }
     private var panelOpenedAt: CFTimeInterval = -10
 
     // Live activities and always-on behaviour.
@@ -489,7 +500,7 @@ private final class NotchView: NSView {
 
     func setAmbient(music ambient: Bool, meeting: Bool, behavior: CallBehavior) {
         ambientMusic = ambient
-        let music = ambient || songPlaying
+        let music = ambient || songPlaying || manualDancing
         let meetingStarted = meeting && !self.meeting
         let musicStarted = music && !self.music
         let quietStarted = (self.meeting || self.music) && !meeting && !music
@@ -610,7 +621,7 @@ private final class NotchView: NSView {
     /// Re-evaluates the debounced play state; tells the dancing logic when it really changes.
     private func syncSongState() {
         if (track?.playing ?? false) && (track?.hasSong ?? false) { songLastPlaying = time }
-        let now = songPlaying
+        let now = songPlaying || manualDancing
         if now != songPlayingState {
             songPlayingState = now
             setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior)
@@ -640,6 +651,11 @@ private final class NotchView: NSView {
         track = t
         syncSongState()
         needsDisplay = true
+    }
+
+    func setManualDance(_ on: Bool, seconds: Double) {
+        manualDanceUntil = on ? time + seconds : -1
+        syncSongState()
     }
 
     func react(_ r: NotchBar.Reaction) {
@@ -777,6 +793,7 @@ private final class NotchView: NSView {
             if songShown { for r in panelTransportRects(in: island) { addCursorRect(r, cursor: .pointingHand) } }
             else {
                 addCursorRect(gearRect(in: island), cursor: .pointingHand)
+                addCursorRect(danceButtonRect(in: island), cursor: .pointingHand)
                 for (i, r) in tileRects(in: island).enumerated() where tileSettingsTab(i) != nil {
                     addCursorRect(r, cursor: .pointingHand)
                 }
@@ -804,6 +821,10 @@ private final class NotchView: NSView {
                     onTimer?([5.0, 15.0, 25.0][i])
                     heartsUntil = time + 1.2
                 }
+            } else if expanded > 0.5, !songShown, danceButtonRect(in: island).contains(p) {
+                let start = !manualDancing
+                setManualDance(start, seconds: 30)
+                onDance?(start)
             } else if expanded > 0.5, !songShown, gearRect(in: island).contains(p) {
                 closePanel()
                 onOpenSettings?("notch")
@@ -1360,7 +1381,7 @@ private final class NotchView: NSView {
         if meeting { return sit }
         if music {
             let beat = Int(time * 1.55 * paceNow)
-            return danceFrames[beat % 4]
+            return Sprites.get(Sprites.danceFrame(beat: beat))
         }
         switch activity {
         case .wave:
@@ -1916,6 +1937,7 @@ private final class NotchView: NSView {
             .foregroundColor: feedingLine != nil ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
                                                  : NSColor(calibratedWhite: 0.6, alpha: alpha)])
         drawGear(in: gearRect(in: island), alpha: alpha)
+        drawDanceButton(in: danceButtonRect(in: island), alpha: alpha)
 
         // Three tiles: next event, weather, battery.
         let info = infoProvider?() ?? NotchBar.Info()
@@ -2001,6 +2023,25 @@ private final class NotchView: NSView {
             .foregroundColor: accent ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
                                      : NSColor(calibratedWhite: 0.96, alpha: alpha),
             .paragraphStyle: para])
+    }
+
+    private func danceButtonRect(in island: NSRect) -> NSRect {
+        gearRect(in: island).offsetBy(dx: -32, dy: 0)
+    }
+
+    /// ♪ button: Kiko dances (here and on the desktop) even with no music; press again to stop.
+    private func drawDanceButton(in r: NSRect, alpha: CGFloat) {
+        let hovered = mouseInView().map { r.contains($0) } ?? false
+        (manualDancing ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: (hovered ? 0.85 : 0.7) * alpha)
+                       : NSColor(calibratedWhite: 1, alpha: (hovered ? 0.2 : 0.1) * alpha)).setFill()
+        NSBezierPath(ovalIn: r).fill()
+        if let img = NSImage(systemSymbolName: manualDancing ? "stop.fill" : "music.note", accessibilityDescription: "Dance") {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .bold)
+                .applying(.init(paletteColors: [NSColor(calibratedWhite: 0.97, alpha: alpha)]))
+            let g = img.withSymbolConfiguration(cfg) ?? img
+            let s = g.size
+            g.draw(in: NSRect(x: r.midX - s.width / 2, y: r.midY - s.height / 2, width: s.width, height: s.height))
+        }
     }
 
     private func drawGear(in r: NSRect, alpha: CGFloat) {
@@ -2113,7 +2154,8 @@ private final class NotchView: NSView {
 
             // Right wing: Kiko dances her way back and forth across it (sits while paused).
             let floorMin = island.maxX - wingW + 4, floorMax = island.maxX - 6
-            let sprite: Sprite = music ? danceFrames[Int(time * 1.55 * paceNow) % 4] : (isBlinking() ? sitBlink : sit)
+            let wingBeat = Int(time * 1.55 * paceNow)
+            let sprite: Sprite = music ? Sprites.get(Sprites.danceFrame(beat: wingBeat)) : (isBlinking() ? sitBlink : sit)
             let h = island.height - 5
             let wpx = h * sprite.units.width / max(0.1, sprite.units.height)
             var x = (floorMin + floorMax) / 2
@@ -2123,6 +2165,7 @@ private final class NotchView: NSView {
                 let phase = time * 0.55 * paceNow
                 x += CGFloat(sin(phase)) * span
                 faceLeft = cos(phase) < 0          // facing the way she's travelling
+                if Sprites.danceMove(beat: wingBeat) == "moonwalk" { faceLeft.toggle() }   // moonwalk glides backwards
             }
             let r = NSRect(x: x - wpx / 2, y: island.minY + 2, width: wpx, height: h)
             NSGraphicsContext.saveGraphicsState()
@@ -2268,7 +2311,7 @@ private final class NotchView: NSView {
         }
         if music && !meeting {
             let beat = Int(time * 1.55 * paceNow)
-            return danceFrames[beat % 4]
+            return Sprites.get(Sprites.danceFrame(beat: beat))
         }
         // A hello wave as the card opens, then her full 20-frame idle routine.
         let sinceOpen = time - panelOpenedAt

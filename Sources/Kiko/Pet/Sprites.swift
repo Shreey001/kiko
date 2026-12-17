@@ -135,4 +135,21 @@ enum Sprites {
         run[Int(phase * Double(run.count) / 4) % run.count]
     }
     static let climb = (1...4).map { "climb_\($0)" }
+
+    /// Kiko's dance moves (4-frame loops each). A fresh random order each launch; she changes
+    /// move every 8 beats and never repeats the same move back to back.
+    static let danceMoves: [String] = ["shuffle", "roof", "twirl", "point", "robot", "floss", "moonwalk",
+                                       "breakdance", "baton", "headphones", "conga", "wiggle"]
+        .filter { has("dm_\($0)_1") }.shuffled()
+
+    /// The move for a beat (8 beats per move), or nil if the move art isn't there.
+    static func danceMove(beat: Int) -> String? {
+        danceMoves.isEmpty ? nil : danceMoves[(max(0, beat) / 8) % danceMoves.count]
+    }
+
+    /// The frame to show on a beat: one of the 12 moves, else the original 4-frame dance.
+    static func danceFrame(beat: Int) -> String {
+        guard let move = danceMove(beat: beat) else { return "dance_\(max(0, beat) % 4)" }
+        return "dm_\(move)_\(max(0, beat) % 4 + 1)"
+    }
 }

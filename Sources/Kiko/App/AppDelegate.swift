@@ -102,6 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let feed = item("Feed bamboo", "leaf.fill", #selector(feed), "f")
         if pet.tooTired { feed.attributedTitle = twoLine("Feed bamboo", "She's out of energy") }
         menu.addItem(feed)
+        let dancing = pet.isDancing
+        menu.addItem(item(dancing ? "Stop dancing" : "Dance", dancing ? "stop.circle" : "music.note",
+                          #selector(toggleDance), ""))
         menu.addItem(doSomething())
         menu.addItem(play())
         menu.addItem(focusAndReminders())
@@ -147,7 +150,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Climb the bamboo", "arrow.up.to.line", #selector(climb), ""),
             item("Take a nap", "moon.zzz", #selector(nap), "n"),
             item("Wave hello", "hand.wave", #selector(wave), ""),
-            item("Dance", "music.note", #selector(dance), ""),
             item("Come here", "figure.walk", #selector(comeHere), "c"),
             .separator(),
             item("Tell me a red panda fact", "lightbulb", #selector(fact), "")
@@ -305,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                    ("Throw her like a ball", "play.ball")])
         section("REACTIONS", [("Sneeze 🤧", "reaction.sneeze"), ("Shock 😮", "reaction.shock"),
                               ("Laugh 😆", "reaction.laugh"), ("Grumpy 😤", "reaction.grumpy"),
-                              ("Sleepy 😴", "reaction.sleepy"), ("Typing ⌨️ (simulated)", "typing.demo")])
+                              ("Sleepy 😴", "reaction.sleepy"), ("Working on her laptop 💻", "typing.demo")])
         section("GAMES", [("Hide and seek", "game.hide"), ("Catch the leaves", "game.leaves"), ("Tug of war", "game.tug")])
         section("MUSIC", [("Dance to music", "media.dance"), ("Stop dancing", "media.dance.stop")])
         section("LASER POINTER", [("Start the laser toy", "laser.start"), ("Stop the laser toy", "laser.stop")])
@@ -342,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func climb() { pet.climbBamboo(fast: true) }
     @objc private func nap() { pet.nap() }
     @objc private func wave() { pet.wave() }
-    @objc private func dance() { pet.dance() }
+    @objc private func toggleDance() { pet.isDancing ? pet.stopDance() : pet.dance() }
     @objc private func comeHere() { pet.comeHere() }
     @objc private func fact() { pet.fact() }
     @objc private func help() { NSWorkspace.shared.open(Facts.helpURL) }

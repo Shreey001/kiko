@@ -121,21 +121,6 @@ enum KikoPace {
     static func set(_ v: Double) { UserDefaults.standard.set(v, forKey: "kiko.pace") }
 }
 
-/// Listen-only global key tap for typing reactions. Counts key-down events
-/// only; it never reads what was typed. Needs Input Monitoring permission.
-private func kikoTypingTapCallback(proxy: CGEventTapProxy, type: CGEventType,
-                                   event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    guard let refcon else { return Unmanaged.passUnretained(event) }
-    let pet = Unmanaged<Pet>.fromOpaque(refcon).takeUnretainedValue()
-    if type == .keyDown {
-        pet.noteKeystroke()
-    } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        // macOS switches a slow tap off; switch it straight back on.
-        pet.reenableTypingTap()
-    }
-    return Unmanaged.passUnretained(event)
-}
-
 /// Something Kiko can stand on: the bottom of the screen, or the top edge of a window.
 struct Ledge: Equatable {
     var window: CGWindowID?      // nil = the ground
@@ -307,6 +292,7 @@ final class Pet {
     private var shiverUntil: Double = 0, nextShiverAt: Double = 0
     private var dancePattern: [Int] = [0, 1, 2, 3]
     private var dancePatternBar = -1
+    private var danceTravelLeft = false
     // peeking over a window edge, hanging from one, tug of war
     private var peekStart: Double = 0
     private var hangStart: Double = 0
@@ -351,8 +337,6 @@ final class Pet {
     private var butterflyBubbleUntil: Double = 0
     private var nextPounceAt: Double = 0
     // typing reactions (real keystrokes, counted only — text is never read)
-    private var typingTapPort: CFMachPort?
-    private var typingTapSource: CFRunLoopSource?
     private var typingEnteredAt: Double = 0
     private var lastTypingAt: Double = -10
     private var typingStep = 0
@@ -419,6 +403,10 @@ final class Pet {
         notch.statsProvider = { [weak self] in self?.stats ?? Stats() }
         notch.onFeed = { [weak self] kind in self?.feedNotch(kind) }
         notch.nowPlaying = nowPlaying
+        notch.onDance = { [weak self] on in
+            guard let self = self else { return }
+            if on { if self.mode != .dance { self.dance() } } else { self.stopDance() }
+        }
         notch.infoProvider = { [weak self] in self?.notchInfo() ?? NotchBar.Info() }
         nowPlaying.onChange = { [weak self] t in self?.notch.setTrack(t.hasSong ? t : nil) }
         calendar.onChange = { [weak self] e in self?.notch.setNextEvent(e) }
@@ -433,7 +421,6 @@ final class Pet {
                                                          reason: "Kiko animation")
         last = CACurrentMediaTime()
         frames.start(for: view) { [weak self] now in self?.tick(at: now) }
-        syncTypingMonitor()
 
         // Fullscreen changes need to be caught promptly, even if the display link
         // slows down while another app takes over the screen.
@@ -455,7 +442,6 @@ final class Pet {
         nowPlaying.stop()
         systemEvents.stop()
         calendar.stop()
-        stopTypingMonitor()
         typingDemoTimer?.invalidate()
         notch.hide()
         quietTimer?.invalidate()
@@ -1389,12 +1375,21 @@ final class Pet {
         triggerSquash(0.05)
     }
 
-    /// A dance on demand, whether or not music is playing.
+    /// A dance on demand, whether or not music is playing. Notch Kiko dances along.
     func dance() {
+        notch.setDancing(true)
         if mode == .hidden { show() }
         if callBlocked || refuseIfTired() { return }
         if mode == .dance { return }
         startDance(manual: true)
+    }
+
+    var isDancing: Bool { mode == .dance }
+
+    /// Stops a dance (desktop and notch).
+    func stopDance() {
+        notch.setDancing(false)
+        if mode == .dance { endDance(say: KikoMovement.chatter("phew! 🎶")) }
     }
 
     private func endDance(say line: String?, snooze: Bool = false) {
@@ -1634,58 +1629,30 @@ final class Pet {
 
     // MARK: typing reactions
 
-    /// Asks macOS for Input Monitoring once (it adds Kiko to the list in System Settings).
-    private var askedForInputMonitoring = false
-
-    func reenableTypingTap() {
-        if let port = typingTapPort { CGEvent.tapEnable(tap: port, enable: true) }
-    }
-
-    /// Typing reactions are on and macOS allows listening to key presses.
-    var typingReady: Bool { typingTapPort != nil }
-
-    /// Starts or stops the key listener to match Settings; called at launch and every few seconds,
-    /// so it starts working as soon as permission is granted, with no restart.
-    func syncTypingMonitor() {
-        if !KikoPrefs.typingReactions { stopTypingMonitor(); return }
-        if typingTapPort != nil { return }
-        if !CGPreflightListenEventAccess() {
-            if !askedForInputMonitoring {
-                askedForInputMonitoring = true
-                _ = CGRequestListenEventAccess()
+    /// Bored? She pulls out her little laptop and types for a while, in bursts and pauses,
+    /// on the desktop and in the notch. (Kiko no longer listens to the real keyboard.)
+    func startWorking(seconds: Double = .random(in: 6...12)) {
+        let end = Date().addingTimeInterval(seconds)
+        var pauseUntil = Date.distantPast
+        typingDemoTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.09, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = Date()
+            if now >= end {
+                self.typingDemoTimer?.invalidate()
+                self.typingDemoTimer = nil
+                return
             }
-            return
+            if now < pauseUntil { return }
+            if Double.random(in: 0..<1) < 0.04 { pauseUntil = now.addingTimeInterval(.random(in: 0.6...1.6)); return }  // thinking…
+            if Double.random(in: 0..<1) < 0.55 { self.noteKeystroke() }
         }
-        startTypingMonitor()
+        RunLoop.main.add(timer, forMode: .common)
+        typingDemoTimer = timer
+        noteKeystroke()
     }
 
-    private func startTypingMonitor() {
-        guard typingTapPort == nil else { return }
-        let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
-        guard let port = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-                                           options: .listenOnly, eventsOfInterest: mask,
-                                           callback: kikoTypingTapCallback,
-                                           userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
-            return   // No Input Monitoring permission yet; typing reactions stay off.
-        }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        typingTapPort = port
-        typingTapSource = source
-    }
-
-    private func stopTypingMonitor() {
-        if let source = typingTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-            typingTapSource = nil
-        }
-        if let port = typingTapPort {
-            CFMachPortInvalidate(port)
-            typingTapPort = nil
-        }
-    }
-
-    /// One real (or simulated) keystroke: tap the laptop keys in rhythm.
+    /// One (simulated) keystroke: tap the laptop keys in rhythm.
     func noteKeystroke() {
         lastTypingAt = clock
         typingStep += 1
@@ -1705,25 +1672,11 @@ final class Pet {
         }
     }
 
-    /// Test Lab: simulate ~6s of typing so the animation can be checked
-    /// without Input Monitoring permission.
+    /// Test lab: a little work session right away.
     func testTypingDemo() {
         if mode == .hidden { show() }
         wake()
-        let end = Date().addingTimeInterval(6)
-        typingDemoTimer?.invalidate()
-        let timer = Timer(timeInterval: 0.16, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            if Date() >= end {
-                self.typingDemoTimer?.invalidate()
-                self.typingDemoTimer = nil
-                return
-            }
-            self.noteKeystroke()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        typingDemoTimer = timer
-        noteKeystroke()
+        startWorking(seconds: 8)
     }
 
     // MARK: test lab
@@ -2084,6 +2037,7 @@ final class Pet {
         var moments: [(String, String?)] = [("life_groom", nil), ("desk_stretch", "mmmh"), ("desk_wave", "hi!"),
                                              ("habit_look", "hm?"), ("habit_yawn", "*yaaawn*"),
                                              ("habit_scratch", nil), ("mood_purr", nil)]
+        if ledge.window == nil { moments.append(("work", ["*working hard*", "busy busy 💻", "just one more email…"].randomElement()!)) }
         if look == .charged { moments += [("mood_charged", "i'm full of energy! ⚡"), ("jump", "wheee! ⚡")] }
         if look == .low { moments = [("mood_tired", "so sleepy… 🪫"), ("habit_yawn", "*yawn*"), ("life_groom", nil)] }
         // Prefer moments she hasn't done for a while (90 s), never the same twice in a row.
@@ -2093,6 +2047,11 @@ final class Pet {
         lastMomentPose = m.0
         momentUsedAt[m.0] = clock
         let line = KikoMovement.chatter(m.1)
+        if m.0 == "work" {
+            view.bubble = line
+            startWorking()
+            return
+        }
         if m.0 == "jump" {
             // A real little hop in place, not a mid-air frame held on the ground.
             burst(.zap, 6)
@@ -2877,17 +2836,46 @@ final class Pet {
             // 2 sway-right, 3 hop — one frame per beat.
             let beat = clock * 1.55 * paceNow
             let step = Int(beat)
-            // A new little routine every 8 beats, so the dance doesn't loop like a GIF.
-            if step / 8 != dancePatternBar {
-                dancePatternBar = step / 8
-                let routines: [[Int]] = [[0, 1, 2, 1], [0, 1, 2, 3], [2, 1, 0, 1], [0, 0, 2, 2], [1, 3, 1, 3], [0, 1, 2, 3]]
-                dancePattern = routines.filter { $0 != dancePattern }.randomElement() ?? [0, 1, 2, 3]
+            let frame = step % 4
+            if !Sprites.danceMoves.isEmpty {
+                // 12 different moves, a new one every 8 beats.
+                sprite = Sprites.danceFrame(beat: step)
+                let move = Sprites.danceMove(beat: step) ?? ""
+                if step / 8 != dancePatternBar {
+                    dancePatternBar = step / 8
+                    // Travelling moves head for the side with more room.
+                    danceTravelLeft = foot.x > (area.minX + area.maxX) / 2
+                }
+                if move == "moonwalk" || move == "conga" {
+                    // Moonwalk glides backwards; the conga hops forwards. Turn around at the edges.
+                    let speed = unit * (move == "conga" ? 0.55 : 0.4) * CGFloat(paceNow)
+                    if foot.x < area.minX + unit * 0.7 { danceTravelLeft = false }
+                    if foot.x > area.maxX - unit * 0.7 { danceTravelLeft = true }
+                    foot.x += (danceTravelLeft ? -1 : 1) * speed * CGFloat(dt)
+                    // The art faces right: the conga faces where she goes, the moonwalk faces away.
+                    facingLeft = move == "conga" ? danceTravelLeft : !danceTravelLeft
+                } else {
+                    facingLeft = (step / 8) % 2 == 1
+                }
+            } else {
+                // A new little routine every 8 beats, so the dance doesn't loop like a GIF.
+                if step / 8 != dancePatternBar {
+                    dancePatternBar = step / 8
+                    let routines: [[Int]] = [[0, 1, 2, 1], [0, 1, 2, 3], [2, 1, 0, 1], [0, 0, 2, 2], [1, 3, 1, 3], [0, 1, 2, 3]]
+                    dancePattern = routines.filter { $0 != dancePattern }.randomElement() ?? [0, 1, 2, 3]
+                }
+                sprite = "dance_\(dancePattern[step % 4])"
             }
-            let frame = dancePattern[step % 4]
-            sprite = "dance_\(frame)"
-            tilt = CGFloat(cos(beat * .pi / 2)) * 4
-            facingLeft = (step / 8) % 2 == 1
-            lift = abs(CGFloat(sin(beat * .pi))) * unit * 0.055 + (frame == 3 ? unit * 0.06 : 0)
+            if Sprites.danceMoves.isEmpty {
+                tilt = CGFloat(cos(beat * .pi / 2)) * 4
+                facingLeft = (step / 8) % 2 == 1
+                lift = abs(CGFloat(sin(beat * .pi))) * unit * 0.055 + (frame == 3 ? unit * 0.06 : 0)
+            } else {
+                // The moves carry the motion; just a light bounce on the beat (none mid-breakdance).
+                let move = Sprites.danceMove(beat: step) ?? ""
+                tilt = move == "breakdance" ? 0 : CGFloat(cos(beat * .pi / 2)) * 1.5
+                lift = move == "breakdance" ? 0 : abs(CGFloat(sin(beat * .pi))) * unit * 0.03
+            }
             poseSquash = CGFloat(sin(beat * 2 * .pi)) * 0.025
             if clock > until { view.bubble = nil }
             stats.joy += dt * 0.08; stats.clamp()
@@ -3109,7 +3097,8 @@ final class Pet {
     private func slowChecks() {
         motionScale = KikoMovement.reduceMotion ? 0.3 : 1
         calendarChecks()
-        if typingTapPort == nil, Int(clock) % 3 == 0 { syncTypingMonitor() }
+        // In full screen, notch Kiko sometimes gets bored and does a little work.
+        if quiet && notch.isVisible && Double.random(in: 0..<1) < 1.0 / 90 { startWorking() }
         if KikoNotch.mode == .always && !quiet { syncNotch() }   // follows display changes
         // reminders
         for r in Reminders.takeDue() {
