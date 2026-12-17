@@ -196,3 +196,8 @@ User: swipe to another desktop → desktop Kiko gone until restart, even after s
 - **Sounds** (`Features/Sounds.swift`, `Sprites/Sounds/*.m4a`, ElevenLabs SFX v3, trimmed + peak-normalised): chirp (wave/laugh/talk sometimes), alert, purr (purr/hug), munch (eating), snore (every 10–18 s asleep), yawn, startled. Silent while she's hidden or in full screen. ⌥M anywhere mutes. Volume in Settings → Sound.
 - **HotKeys** (`Features/HotKeys.swift`): Carbon RegisterEventHotKey, no permission needed. Note ⌥P/⌥M take over π and µ typing.
 - Settings window is now 680×540 with 8 tabs: …, Agents, Notifications, Sound. Prefs in `KikoUpdates`.
+
+## Fix: dancing to system sounds; dance stints (17 Dec, night)
+
+- Music now means a real song from Now Playing (`songIsPlaying`: track playing, not Kiko's own bundle, 2.5 s blip smoothing). System sounds, notification dings, her own noises and the speech voice no longer count. Fallback when the Now Playing helper isn't running: CoreAudio output users minus SystemSoundServer/coreaudiod/notification/speech processes.
+- While a song plays, desktop Kiko dances in stints of 25–45 s, then lives normally for 25–50 s, roughly half and half (`danceStintEnds`, `nextMusicDanceAt`). The manual Dance button still dances until stopped.

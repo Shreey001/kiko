@@ -336,6 +336,10 @@ final class Pet {
     private var ignoredInput: Set<pid_t> = []        // processes that already held the mic at launch
     private var cameraBaseline = false               // camera was already on when Kiko started
     private var musicSince: Date?
+    /// While a song plays she dances in stints, with breaks of normal life in between (about half the time).
+    private var danceStintEnds: Date?
+    private var nextMusicDanceAt: Date?
+    private var songLastPlayingAt = Date.distantPast
     private var wokeForMusic = false              // she already got up once for this music session
     private var silentSince: Date?
     private var callSince: Date?
@@ -1526,28 +1530,59 @@ final class Pet {
     /// Once a second: is music playing, and is the mic or camera in use?
     /// Processes that were already doing this at launch are ignored until they stop,
     /// so always-on audio devices and virtual meeting apps don't pin her down.
+    /// A real song (from Now Playing), not system sounds, notification dings, her own noises or the
+    /// speech voice. Short pause blips (browsers between tracks) are smoothed over. Without the
+    /// Now Playing helper, falls back to "some app is playing audio", minus known system noise makers.
+    private func songIsPlaying(_ now: Date) -> Bool {
+        if nowPlaying.available {
+            let t = nowPlaying.track
+            if t.hasSong && t.playing && t.bundleID != Bundle.main.bundleIdentifier { songLastPlayingAt = now }
+            return now.timeIntervalSince(songLastPlayingAt) < 2.5
+        }
+        let noise: Set<String> = ["SystemSoundServer", "coreaudiod", "NotificationCenter", "UserNotificationCenter",
+                                  "speechsynthesisd", "com.apple.speech.speechsynthesisd", "AXVisualSupportAgent", "Kiko"]
+        var users = MediaUse.outputUsers()
+        users = users.filter { pid in
+            guard let name = MediaUse.path(of: pid).map({ ($0 as NSString).lastPathComponent }) else { return true }
+            return !noise.contains(name) && !name.lowercased().contains("speech")
+        }
+        ignoredOutput.formIntersection(users)
+        return !users.subtracting(ignoredOutput).isEmpty
+    }
+
     private func checkMedia() {
         let now = Date()
 
         var playing = false
         if musicDances {
-            let users = MediaUse.outputUsers()
-            ignoredOutput.formIntersection(users)
-            playing = !users.subtracting(ignoredOutput).isEmpty
+            playing = songIsPlaying(now)
             if playing {
                 silentSince = nil
                 if musicSince == nil {
                     musicSince = now
                     wokeForMusic = false
+                    nextMusicDanceAt = now.addingTimeInterval(2)
+                    danceStintEnds = nil
                 }
-                if !dancing, let since = musicSince, now.timeIntervalSince(since) >= 2, canDance,
-                   !(mode == .sleep && wokeForMusic) {
+                if dancing && !manualDance, let end = danceStintEnds, now >= end {
+                    // Take a break and just live for a bit; she'll dance again later in the song.
+                    danceStintEnds = nil
+                    nextMusicDanceAt = now.addingTimeInterval(.random(in: 25...50))
+                    endDance(say: KikoMovement.chatter(["phew, little break 🎶", "*humming along*", "still a bop 🎵"].randomElement()!))
+                } else if !dancing, let next = nextMusicDanceAt, now >= next, canDance,
+                          !(mode == .sleep && wokeForMusic) {
                     startDance()
                     wokeForMusic = true
+                    danceStintEnds = now.addingTimeInterval(.random(in: 25...45))
+                    nextMusicDanceAt = nil
+                } else if !dancing, nextMusicDanceAt == nil {
+                    nextMusicDanceAt = now.addingTimeInterval(.random(in: 25...50))
                 }
             } else {
                 musicSince = nil
                 wokeForMusic = false
+                danceStintEnds = nil
+                nextMusicDanceAt = nil
                 if dancing && !manualDance {
                     if silentSince == nil { silentSince = now }
                     if let since = silentSince, now.timeIntervalSince(since) >= 3 {
