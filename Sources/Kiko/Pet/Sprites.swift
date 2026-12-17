@@ -65,12 +65,25 @@ final class Sprite {
 enum Sprites {
     private static var cache: [String: Sprite] = [:]
 
-    private static func url(_ name: String, _ ext: String) -> URL? {
-        // Inside Kiko.app the sprites are copied to Contents/Resources/Sprites.
-        if let u = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Sprites") { return u }
-        // When run with `swift run`, they live in the package's resource bundle.
-        return Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Sprites")
-    }
+    /// The Sprites folder: inside Kiko.app it is Contents/Resources/Sprites; with `swift run`
+    /// it lives in the package's resource bundle.
+    private static let root: URL? = {
+        if let u = Bundle.main.resourceURL?.appendingPathComponent("Sprites"),
+           FileManager.default.fileExists(atPath: u.path) { return u }
+        return Bundle.module.resourceURL?.appendingPathComponent("Sprites")
+    }()
+
+    /// Every file under Sprites/ by its file name, so sprites can sit in group folders
+    /// (Idle/, Moving/, Moods/…) while code keeps asking for them by name alone.
+    private static let index: [String: URL] = {
+        guard let root = root,
+              let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [:] }
+        var out: [String: URL] = [:]
+        for case let u as URL in e where !u.hasDirectoryPath { out[u.lastPathComponent] = u }
+        return out
+    }()
+
+    private static func url(_ name: String, _ ext: String) -> URL? { index["\(name).\(ext)"] }
 
     private static let raw: [String: Any] = {
         guard let u = url("sprites", "json"), let d = try? Data(contentsOf: u),
