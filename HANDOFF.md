@@ -146,3 +146,11 @@ Back to small wings: music wings are a fixed 70 pt each side of the notch (`musi
 ## Timer controls (17 Dec, night)
 
 Timers can now be paused, extended and stopped everywhere. Menu → "Timers and reminders" (shows "Timer · 12:34" while one is on): when idle, Focus 25 / Timer 15 / Timer 5 minutes; when active, Pause/Resume (time left), Add 5 minutes, Stop timer. Notch card bottom-right chips: 5m / 15m / 25m when idle; ⏸/▶, Stop (red), +5m when a timer is on. `NotchBar.timerActive`, `stopTimer()`, `addToTimer(minutes:)`.
+
+## New animation art wired in (17 Dec, night)
+
+Cut from the user's Nano Banana sheets (`Art/talk.jpeg`, `held.jpeg`, `run.jpeg`, `sleepwake.jpeg`, magenta-keyed, shared canvas per family, 360 px tall, padded 10 px). Scale: talk and sleep/wake = average of head-width match and sitting-height match against `idle20_01`; held = talk scale × head-width ratio; run = mean content height of old `run_1..4`. Cutter: `/tmp/new/cut.py` in the cloud workspace (not in repo).
+- `Talk/talk_1..4`: `act("turn_front", …)` now plays 1-2-3-2-1-4 at 3 fps (all the talking moments). Direct `pose = "turn_front"` spots are unchanged.
+- `Held/held_1..4`: grabbing hangs her by the scruff under the cursor; held_1 surprised (0.45 s), held_2/3 kicking while dragged, held_1 again just after, held_4 calm after 1.4 s still; gentle sway.
+- `Moving/run8_1..8`: `Sprites.run` is the 8-frame gallop when present; `Sprites.runFrame(phase)` keeps the same stride timing (phase counts 4 per stride).
+- `Sleep/sw_1..6`: nap = sw_1→sw_2 (doze) → sleep pose sw_3 with sw_4 ear twitch for 0.7 s every 6–11 s → wake sw_5→sw_6 (lift head, rub eye) → stretch. Clicking her asleep shows sw_5 "five more minutes…".

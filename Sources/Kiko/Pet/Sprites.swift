@@ -127,6 +127,12 @@ enum Sprites {
     }
 
     static let walk = (1...6).map { "walk_\($0)" }
-    static let run = (1...4).map { "run_\($0)" }
+    /// The 8-frame gallop when its art is present, else the original 4 frames.
+    static let run: [String] = has("run8_1") ? (1...8).map { "run8_\($0)" } : (1...4).map { "run_\($0)" }
+
+    /// The run frame for a stride phase. Phase counts 4 frames per stride, so 8 frames step twice as often.
+    static func runFrame(_ phase: Double) -> String {
+        run[Int(phase * Double(run.count) / 4) % run.count]
+    }
     static let climb = (1...4).map { "climb_\($0)" }
 }

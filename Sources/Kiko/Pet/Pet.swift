@@ -635,6 +635,11 @@ final class Pet {
             actAnim((1...4).map { "sleepy_\($0)" }, rate: 1.6, once: true, say: say, for: secs, then: next)
             return
         }
+        if p == "turn_front" && Sprites.has("talk_1") {
+            // Talking: mouth moves, a little head tilt and paw, the odd happy blink.
+            actAnim(["talk_1", "talk_2", "talk_3", "talk_2", "talk_1", "talk_4"], rate: 3.0, say: say, for: secs, then: next)
+            return
+        }
         if p == "habit_look" && Sprites.has("idle_look_left") {
             // Looks one way, blinks, looks the other way, flicks her tail: real frames
             // instead of mirroring her whole body back and forth.
@@ -765,6 +770,8 @@ final class Pet {
     private var restKey = "", restChoice = "desk_sit"
     private var lastMomentPose = ""
     private var lastPlay = ""
+    private var heldSince: Double = 0, lastDragAt: Double = -10    // being held: when, and last movement
+    private var nextEarTwitchAt: Double = 0, earTwitchUntil: Double = 0   // sleeping: occasional ear twitch
     private var nextReactAt: Double = 0        // when the next little reaction is due
     private var reacting = false               // a scheduled reaction is playing out
     private var strolling = false              // the current walk is a free roam
@@ -1056,16 +1063,30 @@ final class Pet {
         wake()
         sleptForIdle = false
         fallingAsleep = true
-        act("sleepy", say: nil, for: 2.4) { [weak self] in self?.curlUp() }
+        if Sprites.has("sw_1") {
+            actAnim(["sw_1", "sw_2"], rate: 0.9, once: true, say: nil, for: 2.4) { [weak self] in self?.curlUp() }
+        } else {
+            act("sleepy", say: nil, for: 2.4) { [weak self] in self?.curlUp() }
+        }
     }
 
     private func curlUp() {
         fallingAsleep = false
         stats.bump(\.naps)
         triggerSquash(-0.05)
-        enter(.sleep, for: 25, pose: "life_curl", say: KikoMovement.chatter("z z z"), then: { [weak self] in
-            self?.act("habit_yawn", say: nil, for: 1.9) {
-                self?.act("desk_stretch", say: KikoMovement.chatter("*big stretch*"), for: 2) { self?.idle() }
+        let newArt = Sprites.has("sw_3")
+        nextEarTwitchAt = clock + .random(in: 5...9)
+        enter(.sleep, for: 25, pose: newArt ? "sw_3" : "life_curl", say: KikoMovement.chatter("z z z"), then: { [weak self] in
+            guard let self = self else { return }
+            if newArt {
+                // Lifts her head, sits up rubbing an eye, then a big stretch.
+                self.actAnim(["sw_5", "sw_6"], rate: 1.1, once: true, say: nil, for: 2.0) {
+                    self.act("desk_stretch", say: KikoMovement.chatter("*big stretch*"), for: 2) { self.idle() }
+                }
+            } else {
+                self.act("habit_yawn", say: nil, for: 1.9) {
+                    self.act("desk_stretch", say: KikoMovement.chatter("*big stretch*"), for: 2) { self.idle() }
+                }
             }
         })
     }
@@ -2089,7 +2110,7 @@ final class Pet {
         if mode == .sleep || mode == .branch {
             sleptForIdle = false
             let onBranch = mode == .branch
-            act(onBranch ? "life_sleep_branch" : "life_curl", say: "five more minutes…", for: 2) { [weak self] in
+            act(onBranch ? "life_sleep_branch" : (Sprites.has("sw_5") ? "sw_5" : "life_curl"), say: "five more minutes…", for: 2) { [weak self] in
                 if onBranch { self?.startSlide() } else { self?.idle() }
             }
             return
@@ -2115,13 +2136,25 @@ final class Pet {
         if mode == .hiding || mode == .game || mode == .tug { return }
         bambooTrip = false
         mode = .held
-        pose = "life_startled"
+        heldSince = clock
+        lastDragAt = -10
+        if Sprites.has("held_1") {
+            // Hang from the pointer by the scruff: the top of her head just under the cursor.
+            pose = "held_1"
+            let m = NSEvent.mouseLocation
+            let h = Sprites.get("held_1").units.height * unit
+            foot = CGPoint(x: m.x, y: m.y - h * 0.86)
+            place()
+        } else {
+            pose = "life_startled"
+        }
         view.bubble = "hey!"
     }
 
     private func dragged(_ d: CGPoint) {
         guard mode == .held else { return }
         foot.x += d.x; foot.y += d.y
+        if hypot(d.x, d.y) > 1.5 { lastDragAt = clock }
         place()
     }
 
@@ -2475,7 +2508,7 @@ final class Pet {
             let baseRate = running ? 7.0 : 5.2 * Double(speed / 70)
             let rate = max(2.0, baseRate * Double(ratio)) * paceNow
             walkPhase += dt * rate
-            sprite = running ? Sprites.run[Int(walkPhase) % Sprites.run.count] : Sprites.walk[Int(walkPhase) % 6]
+            sprite = running ? Sprites.runFrame(walkPhase) : Sprites.walk[Int(walkPhase) % 6]
             lift = abs(CGFloat(sin(walkPhase * .pi))) * (running ? 3.5 : 1.5) * ratio
             tilt = (running ? 5.5 : 2.2) * ratio
             if dist < 1 {
@@ -2744,7 +2777,7 @@ final class Pet {
                     let ratio = abs(v) / 210
                     if v < -5 { facingLeft = true } else if v > 5 { facingLeft = false }
                     walkPhase += dt * (1.8 + 5.2 * Double(ratio)) * paceNow
-                    sprite = Sprites.run[Int(walkPhase) % Sprites.run.count]
+                    sprite = Sprites.runFrame(walkPhase)
                     lift = abs(CGFloat(sin(walkPhase * .pi))) * 3.5 * ratio
                     tilt = 5.5 * ratio
                 } else {
@@ -2765,6 +2798,14 @@ final class Pet {
             if clock - hideStarted > 100 { foundKiko(byUser: false) }
 
         case .sleep:
+            // Now and then an ear twitches in her sleep.
+            if pose == "sw_3" {
+                if clock >= nextEarTwitchAt {
+                    earTwitchUntil = clock + 0.7
+                    nextEarTwitchAt = clock + .random(in: 6...11)
+                }
+                if clock < earTwitchUntil { sprite = "sw_4" }
+            }
             let sleepBreath = breathing(rate: 1.1, depth: 0.04, liftAmp: 1.3)
             lift = sleepBreath.lift
             poseSquash = sleepBreath.squash
@@ -2842,7 +2883,7 @@ final class Pet {
                 let ratio = abs(v) / 245
                 if v < -5 { facingLeft = true } else if v > 5 { facingLeft = false }
                 walkPhase += dt * (1.8 + 6.2 * Double(ratio)) * paceNow
-                sprite = Sprites.run[Int(walkPhase) % Sprites.run.count]
+                sprite = Sprites.runFrame(walkPhase)
                 lift = abs(CGFloat(sin(walkPhase * .pi))) * 3.4 * ratio
                 tilt = 6 * ratio
             } else {
@@ -2884,7 +2925,7 @@ final class Pet {
                 let ratio = abs(v) / 250
                 if v < -5 { facingLeft = true } else if v > 5 { facingLeft = false }
                 walkPhase += dt * (1.8 + 6.2 * Double(ratio)) * paceNow
-                sprite = Sprites.run[Int(walkPhase) % Sprites.run.count]
+                sprite = Sprites.runFrame(walkPhase)
                 lift = abs(CGFloat(sin(walkPhase * .pi))) * 3.4 * ratio
                 tilt = 6 * ratio
                 if adx < unit * 0.9 {
@@ -2940,7 +2981,18 @@ final class Pet {
             tilt = CGFloat(sin(clock * 5 * paceNow)) * 1.5
             stats.joy += dt * 0.02; stats.clamp()
 
-        case .held, .hidden:
+        case .held:
+            // Surprised, then kicking while you move her, then dangling calmly when still.
+            if Sprites.has("held_1") {
+                let t = clock - heldSince
+                if t < 0.45 { sprite = "held_1" }
+                else if clock - lastDragAt < 0.5 { sprite = Int(clock * 5 * paceNow) % 2 == 0 ? "held_2" : "held_3" }
+                else if clock - lastDragAt < 1.4 { sprite = "held_1" }
+                else { sprite = "held_4" }
+                tilt = CGFloat(sin(clock * 3.2)) * 2.5        // a gentle sway from the scruff
+            }
+
+        case .hidden:
             break
         }
 
