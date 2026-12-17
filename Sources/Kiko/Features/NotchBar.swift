@@ -121,6 +121,7 @@ final class NotchBar {
         panel.setFrame(NSRect(origin: origin, size: NotchBar.panelSize), display: false)
         guard !isVisible else { return }
         isVisible = true
+        NowPlaying.log("notch shown on \(screen.localizedName), collapsed=\(notchView.collapsedIdle)")
         notchView.setAmbient(music: music, meeting: meeting, behavior: callBehavior)
         panel.orderFrontRegardless()
         startFrameDriver()
@@ -431,6 +432,9 @@ private final class NotchView: NSView {
         let meetingStarted = meeting && !self.meeting
         let musicStarted = music && !self.music
         let quietStarted = (self.meeting || self.music) && !meeting && !music
+        if music != self.music || meeting != self.meeting {
+            NowPlaying.log("notch state: music=\(music) (ambient=\(ambient) song=\(songPlaying)) meeting=\(meeting) visible=\(window?.isVisible ?? false)")
+        }
         self.music = music
         self.meeting = meeting
         self.behavior = behavior
@@ -550,6 +554,9 @@ private final class NotchView: NSView {
     func setTrack(_ t: NowPlaying.Track?) {
         let wasPlaying = songPlaying
         track = t
+        if (t?.playing ?? false) != wasPlaying || t == nil {
+            NowPlaying.log("notch got track: \(t == nil ? "none" : "playing=\(t!.playing) \"\(t!.title.prefix(40))\"")")
+        }
         if wasPlaying != songPlaying { setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior) }
         needsDisplay = true
     }
