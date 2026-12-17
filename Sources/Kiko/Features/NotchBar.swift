@@ -423,6 +423,10 @@ private final class NotchView: NSView {
     private var hoverLeftSince: CFTimeInterval?
     private var hoverOpened = false
     private var reactionUntil: CFTimeInterval = 0
+    // Browsers report tiny "paused" blips while buffering or switching to full screen;
+    // a song only counts as paused after 2.5 s, and a paused song stays shown for 10 min.
+    private var songLastPlaying: CFTimeInterval = -1000
+    private var songPlayingState = false
 
     override var isOpaque: Bool { false }
 
@@ -529,12 +533,31 @@ private final class NotchView: NSView {
         velW = 0; velH = 0
         collapseBlend = 0
         hoverSince = nil; hoverLeftSince = nil; hoverOpened = false
+        songLastPlaying = -1000          // `time` restarts at 0 after a reset
+        songPlayingState = false
         needsDisplay = true
     }
 
     // MARK: live activities
 
-    private var songPlaying: Bool { (track?.playing ?? false) && (track?.hasSong ?? false) }
+    private var songPlaying: Bool {
+        guard track?.hasSong ?? false else { return false }
+        return (track?.playing ?? false) || time - songLastPlaying < 2.5
+    }
+    /// A song that played in the last 10 minutes: keep it in the island, paused or not.
+    private var songRecent: Bool { songShown && time - songLastPlaying < 600 }
+    /// Show the music controls (and artwork) in the small island.
+    private var showMusicControls: Bool { (music || songRecent) && !meeting }
+
+    /// Re-evaluates the debounced play state; tells the dancing logic when it really changes.
+    private func syncSongState() {
+        if (track?.playing ?? false) && (track?.hasSong ?? false) { songLastPlaying = time }
+        let now = songPlaying
+        if now != songPlayingState {
+            songPlayingState = now
+            setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior)
+        }
+    }
     private var songShown: Bool { (track?.hasSong ?? false) && !meeting }
 
     /// Minutes until the next event, if it starts within 30 minutes (or is on now).
@@ -548,16 +571,15 @@ private final class NotchView: NSView {
 
     /// Anything worth keeping the island open for, even in always-on mode.
     private var liveActivity: Bool {
-        music || focusActive || eventSoonMinutes != nil || message != nil || panelOpen
+        music || songRecent || focusActive || eventSoonMinutes != nil || message != nil || panelOpen
     }
 
     func setTrack(_ t: NowPlaying.Track?) {
-        let wasPlaying = songPlaying
-        track = t
-        if (t?.playing ?? false) != wasPlaying || t == nil {
+        if (t?.playing ?? false) != (track?.playing ?? false) || t == nil {
             NowPlaying.log("notch got track: \(t == nil ? "none" : "playing=\(t!.playing) \"\(t!.title.prefix(40))\"")")
         }
-        if wasPlaying != songPlaying { setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior) }
+        track = t
+        syncSongState()
         needsDisplay = true
     }
 
@@ -586,7 +608,7 @@ private final class NotchView: NSView {
             return CGSize(width: 190, height: 0)        // no notch: tucked away until hovered
         }
         var w: CGFloat = 236
-        if music && songShown && !focusActive { w = 300 }
+        if showMusicControls && songShown && !focusActive { w = 300 }
         if eventSoonMinutes != nil && !music { w = max(w, 300) }
         if let n = hardwareNotch { w = max(w, n.width + 64) }
         return CGSize(width: w + 10 * smooth(wake), height: 42 + 5 * smooth(wake))
@@ -673,7 +695,7 @@ private final class NotchView: NSView {
             if songShown { for r in panelTransportRects(in: island) { addCursorRect(r, cursor: .pointingHand) } }
         } else {
             let island = islandRect()
-            if music && !meeting {
+            if showMusicControls {
                 for r in transportRects(in: island) { addCursorRect(r, cursor: .pointingHand) }
             }
             if focusActive { addCursorRect(focusRect(in: island), cursor: .pointingHand) }
@@ -707,7 +729,7 @@ private final class NotchView: NSView {
         // of falling through to the app underneath. Music transport and the
         // focus ring intercept their clicks; anywhere else opens the card.
         if message == nil {
-            if music && !meeting {
+            if showMusicControls {
                 let rects = transportRects(in: island)
                 if rects[0].contains(p) { onMusicControl?("prev"); return }
                 if rects[1].contains(p) { onMusicControl?("playpause"); return }
@@ -853,6 +875,7 @@ private final class NotchView: NSView {
         tucked += (tuckTarget - tucked) * min(1, CGFloat(dt) * tuckRate)
         if abs(tuckTarget - tucked) < 0.002 { tucked = tuckTarget }
 
+        syncSongState()
         updateMini(dt)
 
         let goal = targetSize()
@@ -1199,7 +1222,7 @@ private final class NotchView: NSView {
             drawEars(in: island, at: mini.rect.midX, alpha: earsAlpha)
 
             drawFocusRing(in: island, alpha: miniAlpha)
-            if music && !meeting {
+            if showMusicControls {
                 drawTransport(in: island, alpha: miniAlpha)
                 if songShown && !focusActive { drawArtworkThumb(in: island, alpha: miniAlpha) }
             } else if let mins = eventSoonMinutes, !focusActive {
@@ -1423,7 +1446,9 @@ private final class NotchView: NSView {
             let ring = NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5))
             ring.lineWidth = 1
             ring.stroke()
-            drawTransportGlyph(i, center: NSPoint(x: r.midX, y: r.midY), color: glyphColor)
+            // Middle button: pause while music plays, play when a recent song is paused.
+            let glyph = i == 1 ? (music ? 1 : 3) : i
+            drawTransportGlyph(glyph, center: NSPoint(x: r.midX, y: r.midY), color: glyphColor)
         }
     }
 
@@ -1838,7 +1863,7 @@ private final class NotchView: NSView {
         (sub as NSString).draw(in: NSRect(x: tx, y: art.maxY - 35, width: tw, height: 15), withAttributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .medium),
             .foregroundColor: NSColor(calibratedWhite: 0.65, alpha: alpha), .paragraphStyle: para])
-        if !t.playing {
+        if !songPlaying {
             ("paused" as NSString).draw(at: NSPoint(x: tx, y: art.minY), withAttributes: [
                 .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
                 .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)])
@@ -1866,7 +1891,7 @@ private final class NotchView: NSView {
             let hovered = mouseInView().map { r.contains($0) } ?? false
             NSColor(calibratedWhite: 1, alpha: (hovered ? 0.2 : 0.1) * alpha).setFill()
             NSBezierPath(ovalIn: r).fill()
-            let glyph = i == 1 ? (t.playing ? 1 : 3) : (i == 0 ? 0 : 2)
+            let glyph = i == 1 ? (songPlaying ? 1 : 3) : (i == 0 ? 0 : 2)
             drawTransportGlyph(glyph, center: NSPoint(x: r.midX, y: r.midY),
                                color: NSColor(calibratedWhite: 1, alpha: 0.95 * alpha))
         }
