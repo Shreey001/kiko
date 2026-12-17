@@ -547,7 +547,7 @@ private final class NotchView: NSView {
     /// A song that played in the last 10 minutes: keep it in the island, paused or not.
     private var songRecent: Bool { songShown && time - songLastPlaying < 600 }
     /// Show the music controls (and artwork) in the small island.
-    private var showMusicControls: Bool { (music || songRecent) && !meeting }
+    private var showMusicControls: Bool { (music || songRecent) && !(meeting && behavior == .hide) }
 
     /// Re-evaluates the debounced play state; tells the dancing logic when it really changes.
     private func syncSongState() {
@@ -558,7 +558,8 @@ private final class NotchView: NSView {
             setAmbient(music: ambientMusic, meeting: meeting, behavior: behavior)
         }
     }
-    private var songShown: Bool { (track?.hasSong ?? false) && !meeting }
+    /// A real call only hides the song when calls are set to hide Kiko.
+    private var songShown: Bool { (track?.hasSong ?? false) && !(meeting && behavior == .hide) }
 
     /// Minutes until the next event, if it starts within 30 minutes (or is on now).
     private var eventSoonMinutes: Int? {

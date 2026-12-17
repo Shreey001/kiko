@@ -1425,7 +1425,19 @@ final class Pet {
         }
 
         if callBehavior != .off {
-            let micUsers = MediaUse.inputUsers()
+            var micUsers = MediaUse.inputUsers()
+            // While a song plays, its own app and Apple's web engine (which some players and
+            // browsers use for audio) may open the mic alongside the speakers. That isn't a call.
+            let song = nowPlaying.track
+            if song.playing && song.hasSong {
+                let base = NSRunningApplication.runningApplications(withBundleIdentifier: song.bundleID)
+                    .first?.bundleURL?.path
+                micUsers = micUsers.filter { pid in
+                    guard let path = MediaUse.path(of: pid) else { return true }
+                    if let base = base, path.hasPrefix(base) { return false }
+                    return !path.contains("com.apple.WebKit.GPU")
+                }
+            }
             ignoredInput.formIntersection(micUsers)
             let mic = !micUsers.subtracting(ignoredInput).isEmpty
             let camera = MediaUse.cameraRunning()
@@ -1484,6 +1496,7 @@ final class Pet {
     private func enterMeeting() {
         guard !meeting else { return }
         meeting = true
+        NowPlaying.log("call started: mic in use by \(MediaUse.names(MediaUse.inputUsers().subtracting(ignoredInput))), camera \(MediaUse.cameraRunning() ? "on" : "off")")
         stats.bump(\.meetings)
         if dancing { endDance(say: nil) }
 

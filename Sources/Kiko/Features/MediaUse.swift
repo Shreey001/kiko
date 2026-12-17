@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import CoreAudio
 import CoreMediaIO
 
@@ -37,6 +38,20 @@ enum MediaUse {
         guard CMIOObjectGetPropertyData(CMIOObjectID(kCMIOObjectSystemObject), &address, 0, nil, size, &size, &devices) == noErr else { return false }
         return devices.contains { cmioUInt($0, kCMIODevicePropertyDeviceIsRunningSomewhere) == 1 ||
                                   cmioUInt($0, kCMIODevicePropertyDeviceIsRunning) == 1 }
+    }
+
+    /// The executable path of a process, for telling which app a pid belongs to.
+    static func path(of pid: pid_t) -> String? {
+        guard pid > 0 else { return nil }
+        var buf = [CChar](repeating: 0, count: 4096)
+        let n = proc_pidpath(pid, &buf, UInt32(buf.count))
+        return n > 0 ? String(cString: buf) : nil
+    }
+
+    /// Short names for a set of pids (for the log).
+    static func names(_ pids: Set<pid_t>) -> String {
+        pids.map { pid in path(of: pid).map { ($0 as NSString).lastPathComponent } ?? "pid \(pid)" }
+            .sorted().joined(separator: ", ")
     }
 
     // MARK: CoreAudio
