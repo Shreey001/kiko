@@ -126,3 +126,7 @@ Size Medium (130) · Animation pace Normal · Snow OFF · Festivals/music/notch/
 ## Call / mic detection removed (17 Dec, night)
 
 At the user's request, Kiko no longer watches the microphone or camera at all: the detection block in `Pet.checkMedia` is gone, `callBehavior` is always `.off` (`KikoPrefs.load`), and the "During calls" setting, the welcome guide's call card, the Today tab's Calls row and the test lab call buttons are removed. (It had been triggering falsely: web-engine music players open the mic alongside the speakers.) `meeting` stays false; the old meeting code paths are dormant. Now Playing diagnostics still log to `~/.kiko/nowplaying.log`.
+
+## Notch card redesign (17 Dec, night)
+
+When nothing is playing, the opened notch card no longer shows stat bars. Instead: big animated Kiko on the left (hello wave for 1.8 s on open, then the 20-frame idle routine; still dances/eats as before), a time-of-day greeting with date/time (or "nom nom"/"thank you" while feeding), a gear button that opens Settings on the Notch tab, and three tiles: **next event** (or "Set up ›" → Settings → Notch), **weather** from Kiko's city (or "Set city ›" → Settings → Effects), **battery** (or today's steps on desktops). Bottom row (feed buttons + 5/15/25 m timers) unchanged. Data comes from `Pet.notchInfo()` via `NotchBar.infoProvider`; `NotchBar.onOpenSettings` → `AppDelegate.openSettings(_:)`; Settings can open on a tab (`SettingsModel`, `SettingsWindow.present(tab:)`).

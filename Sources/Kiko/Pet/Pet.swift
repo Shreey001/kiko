@@ -415,6 +415,7 @@ final class Pet {
         notch.statsProvider = { [weak self] in self?.stats ?? Stats() }
         notch.onFeed = { [weak self] kind in self?.feedNotch(kind) }
         notch.nowPlaying = nowPlaying
+        notch.infoProvider = { [weak self] in self?.notchInfo() ?? NotchBar.Info() }
         nowPlaying.onChange = { [weak self] t in self?.notch.setTrack(t.hasSong ? t : nil) }
         calendar.onChange = { [weak self] e in self?.notch.setNextEvent(e) }
         systemEvents.onEvent = { [weak self] e in self?.systemEvent(e) }
@@ -3145,6 +3146,28 @@ final class Pet {
         } else {
             deliver("📅 \(e.title) in \(mins) min", urgent: false, seconds: 8)
         }
+    }
+
+    /// Weather, battery and calendar state for the notch card's tiles.
+    private func notchInfo() -> NotchBar.Info {
+        var info = NotchBar.Info()
+        if let t = weather.tempC {
+            let icon: String
+            switch weather.sky {
+            case .clear?: icon = weather.isDay ? "☀️" : "🌙"
+            case .clouds?: icon = "☁️"
+            case .fog?: icon = "🌫️"
+            case .rain?: icon = "🌧️"
+            case .snow?: icon = "❄️"
+            case .storm?: icon = "⛈️"
+            case nil: icon = "🌡️"
+            }
+            info.weather = "\(icon) \(Int(t.rounded()))°"
+            info.place = weather.city
+        }
+        if power.hasBattery { info.battery = "\(power.charging ? "⚡" : "🔋") \(power.percent)%" }
+        info.calendarOn = KikoNotch.calendar && KikoCalendar.authorized
+        return info
     }
 
     /// Applies Settings → Notch: visibility, hover, and starts or stops the live data.

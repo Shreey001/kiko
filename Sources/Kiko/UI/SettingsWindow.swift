@@ -3,14 +3,21 @@ import SwiftUI
 
 /// Kiko's Settings (⌘,): a standard Mac settings window with four tabs.
 /// Everything that used to live in the long Settings submenu is here.
+/// Which Settings tab is showing, so other parts of Kiko can open a specific one.
+final class SettingsModel: ObservableObject {
+    @Published var tab: SettingsTab = .general
+}
+
 final class SettingsWindow: NSWindow {
+    private let model = SettingsModel()
+
     init(pet: Pet, onShowWelcome: @escaping () -> Void) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 500),
                    styleMask: [.titled, .closable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Kiko Settings"
         kikoWindowBehaviour()
-        let host = NSHostingView(rootView: KikoSettingsView(pet: pet, onShowWelcome: onShowWelcome))
+        let host = NSHostingView(rootView: KikoSettingsView(pet: pet, onShowWelcome: onShowWelcome, model: model))
         host.sizingOptions = []
         contentView = host
     }
@@ -18,14 +25,15 @@ final class SettingsWindow: NSWindow {
     /// Esc closes the window, like ⌘W and the close button.
     override func cancelOperation(_ sender: Any?) { performClose(nil) }
 
-    func present() {
+    func present(tab: SettingsTab? = nil) {
+        if let tab = tab { model.tab = tab }
         NSApp.activate(ignoringOtherApps: true)
         if !isVisible { center() }
         makeKeyAndOrderFront(nil)
     }
 }
 
-private enum SettingsTab: String, CaseIterable {
+enum SettingsTab: String, CaseIterable {
     case general = "General", behaviour = "Behaviour", movement = "Movement", notch = "Notch", effects = "Effects", alerts = "Agent alerts"
 
     var art: String {
@@ -54,21 +62,21 @@ private enum SettingsTab: String, CaseIterable {
 private struct KikoSettingsView: View {
     let pet: Pet
     let onShowWelcome: () -> Void
-    @State private var tab: SettingsTab = .general
+    @ObservedObject var model: SettingsModel
 
     var body: some View {
         VStack(spacing: 0) {
             // A toolbar of painted icons, like classic Mac preferences.
             HStack(spacing: 4) {
                 ForEach(SettingsTab.allCases, id: \.self) { t in
-                    Button { tab = t } label: {
+                    Button { model.tab = t } label: {
                         VStack(spacing: 4) {
                             KikoArt(name: t.art, size: 30, fallback: t.symbol)
-                            Text(t.rawValue).font(.system(size: 11, weight: tab == t ? .semibold : .regular))
-                                .foregroundColor(tab == t ? .primary : .secondary)
+                            Text(t.rawValue).font(.system(size: 11, weight: model.tab == t ? .semibold : .regular))
+                                .foregroundColor(model.tab == t ? .primary : .secondary)
                         }
                         .frame(width: 80, height: 58)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(tab == t ? Color.primary.opacity(0.08) : .clear))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(model.tab == t ? Color.primary.opacity(0.08) : .clear))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -77,7 +85,7 @@ private struct KikoSettingsView: View {
             .padding(.vertical, 8)
             Divider()
             Group {
-                switch tab {
+                switch model.tab {
                 case .general: GeneralTab(pet: pet, onShowWelcome: onShowWelcome)
                 case .behaviour: BehaviourTab(pet: pet)
                 case .movement: MovementTab()

@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KikoPrefs.load(into: pet)
         pet.start()
         installKeyboardShortcuts()
+        pet.notch.onOpenSettings = { [weak self] page in
+            self?.openSettings(page == "effects" ? .effects : .notch)
+        }
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.image = NSImage(systemSymbolName: "leaf", accessibilityDescription: "Kiko")
@@ -370,11 +373,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         homeWindow?.present(tab: tab)
     }
 
-    @objc private func showSettings() {
+    @objc private func showSettings() { openSettings(nil) }
+
+    private func openSettings(_ tab: SettingsTab?) {
         if settingsWindow == nil {
             settingsWindow = SettingsWindow(pet: pet) { [weak self] in self?.showWelcome() }
         }
-        settingsWindow?.present()
+        settingsWindow?.present(tab: tab)
     }
 
     // MARK: reminders

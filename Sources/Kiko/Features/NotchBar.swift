@@ -88,6 +88,23 @@ final class NotchBar {
     func setTrack(_ t: NowPlaying.Track?) { notchView.setTrack(t) }
     func setNextEvent(_ e: KikoCalendar.Event?) { notchView.nextEvent = e }
 
+    /// Weather, battery and calendar state for the card's tiles.
+    struct Info {
+        var weather: String?      // "☀️ 12°"
+        var place: String?        // "London"
+        var battery: String?      // "⚡ 82%"
+        var calendarOn = false
+    }
+    var infoProvider: (() -> Info)? {
+        get { notchView.infoProvider }
+        set { notchView.infoProvider = newValue }
+    }
+    /// Opens Kiko's Settings on a tab ("notch", "effects").
+    var onOpenSettings: ((String) -> Void)? {
+        get { notchView.onOpenSettings }
+        set { notchView.onOpenSettings = newValue }
+    }
+
     /// Mini Kiko's reaction to a system alert.
     enum Reaction { case hop, wave, startled, dance }
     func react(_ r: Reaction) { notchView.react(r) }
@@ -407,6 +424,9 @@ private final class NotchView: NSView {
     var onToggleFocus: (() -> Void)?
     var onMusicControl: ((String) -> Void)?
     var onTimer: ((Double) -> Void)?
+    var infoProvider: (() -> NotchBar.Info)?
+    var onOpenSettings: ((String) -> Void)?
+    private var panelOpenedAt: CFTimeInterval = -10
 
     // Live activities and always-on behaviour.
     private(set) var track: NowPlaying.Track?
@@ -694,6 +714,12 @@ private final class NotchView: NSView {
             addCursorRect(bambooButtonRect(in: island), cursor: .pointingHand)
             for r in timerChipRects(in: island) { addCursorRect(r, cursor: .pointingHand) }
             if songShown { for r in panelTransportRects(in: island) { addCursorRect(r, cursor: .pointingHand) } }
+            else {
+                addCursorRect(gearRect(in: island), cursor: .pointingHand)
+                for (i, r) in tileRects(in: island).enumerated() where tileSettingsTab(i) != nil {
+                    addCursorRect(r, cursor: .pointingHand)
+                }
+            }
         } else {
             let island = islandRect()
             if showMusicControls {
@@ -716,6 +742,13 @@ private final class NotchView: NSView {
             } else if expanded > 0.5, let i = timerChipRects(in: island).firstIndex(where: { $0.contains(p) }) {
                 onTimer?([5.0, 15.0, 25.0][i])
                 heartsUntil = time + 1.2
+            } else if expanded > 0.5, !songShown, gearRect(in: island).contains(p) {
+                closePanel()
+                onOpenSettings?("notch")
+            } else if expanded > 0.5, !songShown, let i = tileRects(in: island).firstIndex(where: { $0.contains(p) }),
+                      let tab = tileSettingsTab(i) {
+                closePanel()
+                onOpenSettings?(tab)
             } else if expanded > 0.5, songShown,
                       let i = panelTransportRects(in: island).firstIndex(where: { $0.contains(p) }) {
                 onMusicControl?(["prev", "playpause", "next"][i])
@@ -749,6 +782,7 @@ private final class NotchView: NSView {
     }
 
     private func openPanel() {
+        panelOpenedAt = time
         // Respect a hidden-during-call setting: no big Kiko during calls.
         guard message == nil, !(meeting && behavior == .hide) else { return }
         panelOpen = true
@@ -1798,55 +1832,119 @@ private final class NotchView: NSView {
             return
         }
 
-        let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13, weight: .bold),
-            .foregroundColor: NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha),
-            .kern: 1.2
-        ]
-        ("KIKO" as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 24), withAttributes: titleAttrs)
+        // Greeting and the time, with a settings button at the top right.
+        let feedingLine: String? = {
+            if let kind = feedingKind, time < feedingUntil { return kind == .apple ? "crunch crunch 🍎" : "nom nom 🎋" }
+            if time < panelNoteUntil { return "thank you ♥" }
+            return nil
+        }()
+        (greeting() as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 32), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 15, weight: .bold),
+            .foregroundColor: NSColor(calibratedWhite: 0.97, alpha: alpha)])
+        let sub = feedingLine ?? Self.dateLine.string(from: Date())
+        (sub as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 49), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: feedingLine != nil ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
+                                                 : NSColor(calibratedWhite: 0.6, alpha: alpha)])
+        drawGear(in: gearRect(in: island), alpha: alpha)
 
-        // Bamboo stash, top-right.
-        let stash = "🎋 ×\(stats.bamboo)"
-        let stashAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: NSColor(calibratedWhite: 0.92, alpha: alpha)
-        ]
-        let stashW = (stash as NSString).size(withAttributes: stashAttrs).width
-        (stash as NSString).draw(at: NSPoint(x: island.maxX - 18 - stashW, y: island.maxY - 23),
-                                 withAttributes: stashAttrs)
-
-        // A short status line: thanks while/after eating, otherwise today's totals.
-        let note: String
-        if let kind = feedingKind, time < feedingUntil {
-            note = kind == .apple ? "crunch crunch 🍎" : "nom nom 🎋"
-        } else if time < panelNoteUntil {
-            note = "thank you ♥"
-        } else if let e = nextEvent {
-            let f = DateFormatter()
-            f.timeStyle = .short
-            note = "📅 \(e.title) · \(e.start <= Date() ? "now" : f.string(from: e.start))"
+        // Three tiles: next event, weather, battery.
+        let info = infoProvider?() ?? NotchBar.Info()
+        let tiles = tileRects(in: island)
+        let event = eventTile(info)
+        drawTile(label: event.0, value: event.1, accent: event.2, rect: tiles[0], alpha: alpha)
+        if let w = info.weather {
+            drawTile(label: (info.place ?? "Weather").uppercased(), value: w, accent: false, rect: tiles[1], alpha: alpha)
         } else {
-            note = "🐾 \(stats.today.steps) steps · 🍎 \(stats.today.snacks) snacks today"
+            drawTile(label: "WEATHER", value: "Set city ›", accent: true, rect: tiles[1], alpha: alpha)
         }
-        let noteColor: NSColor = (feedingKind != nil && time < panelNoteUntil)
-            ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
-            : NSColor(calibratedWhite: 0.68, alpha: alpha)
-        (note as NSString).draw(at: NSPoint(x: contentX, y: island.maxY - 42),
-                                withAttributes: [
-                                    .font: NSFont.systemFont(ofSize: 11, weight: .medium),
-                                    .foregroundColor: noteColor
-                                ])
+        if let b = info.battery {
+            drawTile(label: "BATTERY", value: b, accent: false, rect: tiles[2], alpha: alpha)
+        } else {
+            drawTile(label: "TODAY", value: "🐾 \(stats.today.steps)", accent: false, rect: tiles[2], alpha: alpha)
+        }
+    }
 
-        let barY0 = island.maxY - 64
-        drawStatBar(label: "⚡ Energy", value: stats.energy / 100,
-                    color: NSColor(calibratedRed: 1, green: 0.72, blue: 0.35, alpha: alpha),
-                    x: contentX, y: barY0, width: contentW, alpha: alpha)
-        drawStatBar(label: "😊 Joy", value: stats.joy / 100,
-                    color: NSColor(calibratedRed: 1, green: 0.55, blue: 0.62, alpha: alpha),
-                    x: contentX, y: barY0 - 18, width: contentW, alpha: alpha)
-        drawStatBar(label: "🍽 Hungry", value: stats.hunger / 100,
-                    color: NSColor(calibratedRed: 1, green: 0.5, blue: 0.45, alpha: alpha),
-                    x: contentX, y: barY0 - 36, width: contentW, alpha: alpha)
+    private static let dateLine: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE d MMM · HH:mm"
+        return f
+    }()
+
+    private func greeting() -> String {
+        let h = Calendar.current.component(.hour, from: Date())
+        switch h {
+        case 5..<12: return "Good morning ☀️"
+        case 12..<17: return "Good afternoon 🎋"
+        case 17..<22: return "Good evening 🌙"
+        default: return "Sleepy night 💤"
+        }
+    }
+
+    /// A tile that isn't set up opens the settings page that sets it up.
+    private func tileSettingsTab(_ i: Int) -> String? {
+        let info = infoProvider?() ?? NotchBar.Info()
+        if i == 0 && !info.calendarOn { return "notch" }
+        if i == 1 && info.weather == nil { return "effects" }
+        return nil
+    }
+
+    /// (label, value, accent) for the calendar tile.
+    private func eventTile(_ info: NotchBar.Info) -> (String, String, Bool) {
+        guard info.calendarOn else { return ("CALENDAR", "Set up ›", true) }
+        guard let e = nextEvent else { return ("CALENDAR", "Nothing soon", false) }
+        let mins = Int(ceil(e.start.timeIntervalSinceNow / 60))
+        let when: String
+        if e.start <= Date() { when = "NOW" }
+        else if mins <= 60 { when = "IN \(mins)M" }
+        else { when = Self.timeOnly.string(from: e.start) }
+        return ("NEXT · \(when)", e.title, false)
+    }
+
+    private static let timeOnly: DateFormatter = {
+        let f = DateFormatter()
+        f.timeStyle = .short
+        return f
+    }()
+
+    private func tileRects(in island: NSRect) -> [NSRect] {
+        let x = panelContentX(in: island), w = panelContentWidth(in: island)
+        let gap: CGFloat = 8, tw = (w - gap * 2) / 3
+        return (0..<3).map { NSRect(x: x + CGFloat($0) * (tw + gap), y: island.minY + 48, width: tw, height: 54) }
+    }
+
+    private func gearRect(in island: NSRect) -> NSRect {
+        NSRect(x: island.maxX - 18 - 26, y: island.maxY - 16 - 26, width: 26, height: 26)
+    }
+
+    private func drawTile(label: String, value: String, accent: Bool, rect: NSRect, alpha: CGFloat) {
+        let hovered = accent && (mouseInView().map { rect.contains($0) } ?? false)
+        NSColor(calibratedWhite: 1, alpha: (hovered ? 0.14 : 0.08) * alpha).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        (label as NSString).draw(in: NSRect(x: rect.minX + 9, y: rect.maxY - 20, width: rect.width - 14, height: 12), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 8.5, weight: .bold),
+            .foregroundColor: NSColor(calibratedWhite: 0.55, alpha: alpha),
+            .kern: 0.6, .paragraphStyle: para])
+        (value as NSString).draw(in: NSRect(x: rect.minX + 9, y: rect.minY + 9, width: rect.width - 14, height: 18), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+            .foregroundColor: accent ? NSColor(calibratedRed: 1, green: 0.62, blue: 0.38, alpha: alpha)
+                                     : NSColor(calibratedWhite: 0.96, alpha: alpha),
+            .paragraphStyle: para])
+    }
+
+    private func drawGear(in r: NSRect, alpha: CGFloat) {
+        let hovered = mouseInView().map { r.contains($0) } ?? false
+        NSColor(calibratedWhite: 1, alpha: (hovered ? 0.2 : 0.1) * alpha).setFill()
+        NSBezierPath(ovalIn: r).fill()
+        if let img = NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: "Notch settings") {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+                .applying(.init(paletteColors: [NSColor(calibratedWhite: 0.95, alpha: alpha)]))
+            let g = img.withSymbolConfiguration(cfg) ?? img
+            let s = g.size
+            g.draw(in: NSRect(x: r.midX - s.width / 2, y: r.midY - s.height / 2, width: s.width, height: s.height))
+        }
     }
 
     /// Now Playing in the card: artwork, title and artist, progress, and controls.
@@ -1971,7 +2069,18 @@ private final class NotchView: NSView {
             let beat = Int(time * 1.55 * paceNow)
             return danceFrames[beat % 4]
         }
-        return isBlinking() ? sitBlink : sit
+        // A hello wave as the card opens, then her full 20-frame idle routine.
+        let sinceOpen = time - panelOpenedAt
+        if sinceOpen < 1.8 {
+            return waveFrames[min(waveFrames.count - 1, Int(sinceOpen * 3.4 * paceNow) % waveFrames.count)]
+        }
+        let total = Self.idle20Loop.reduce(0) { $0 + $1.1 }
+        var t = (sinceOpen * paceNow).truncatingRemainder(dividingBy: total)
+        for (frame, dur) in Self.idle20Loop {
+            if t < dur { return idle20Frames[frame - 1] }
+            t -= dur
+        }
+        return idle20Frames[0]
     }
 
     private func drawStatBar(label: String, value: Double, color: NSColor,
