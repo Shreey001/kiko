@@ -1806,7 +1806,7 @@ final class Pet {
         }
         case "play.trot": toGround { [weak self] in
             guard let self = self else { return }
-            let far = self.foot.x < self.ground.midX ? self.ground.maxX - self.unit : self.ground.minX + self.unit
+            let far = self.foot.x < (self.ground.minX + self.ground.maxX) / 2 ? self.ground.maxX - self.unit : self.ground.minX + self.unit
             self.walk(to: far) { [weak self] in self?.idle() }
         }
         case "play.ball":
