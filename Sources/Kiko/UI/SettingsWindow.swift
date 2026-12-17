@@ -173,6 +173,8 @@ private struct BehaviourTab: View {
     let pet: Pet
     @State private var wander: Bool
     @State private var stay: Bool
+    @State private var typing = KikoPrefs.typingReactions
+    @State private var typingReady = false
     @State private var windows: Bool
     @State private var music: Bool
 
@@ -200,6 +202,29 @@ private struct BehaviourTab: View {
                 }
                 .onChange(of: windows) { KikoPrefs.setWindows(pet, $0) }
             }
+            Section("Typing") {
+                Toggle(isOn: $typing) {
+                    RowLabel(title: "Type along with you",
+                             hint: "She types on her little laptop while you type. Only counts key presses, never what you type.")
+                }
+                .onChange(of: typing) { on in
+                    KikoPrefs.typingReactions = on
+                    pet.syncTypingMonitor()
+                    typingReady = pet.typingReady
+                }
+                if typing && !typingReady {
+                    HStack {
+                        RowLabel(title: "Needs Input Monitoring",
+                                 hint: "Turn Kiko on in System Settings → Privacy & Security → Input Monitoring.")
+                        Spacer()
+                        Button("Open Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
+            }
             Section("Music") {
                 Toggle(isOn: $music) {
                     RowLabel(title: "Dance when music plays", hint: "Grooves along with little floating notes.")
@@ -208,6 +233,8 @@ private struct BehaviourTab: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { typingReady = pet.typingReady }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in typingReady = pet.typingReady }
     }
 }
 

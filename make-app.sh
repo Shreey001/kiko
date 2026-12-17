@@ -49,6 +49,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
+# Sign with a fixed identity rule, so macOS treats every rebuild as the same app and
+# keeps the permissions you granted (Input Monitoring, Calendars, Bluetooth).
+codesign --force -s - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework" >/dev/null 2>&1 || true
+codesign --force -s - --identifier np.shreejan.kiko \
+  -r='designated => identifier "np.shreejan.kiko"' "$APP" >/dev/null 2>&1 \
+  || codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 rm -rf build
 echo "✓ done: $(pwd)/$APP  (drag it into Applications if you like)"

@@ -44,6 +44,14 @@ enum KikoPrefs {
         if !on { pet.comeHere() }
     }
 
+    // MARK: typing reactions
+
+    /// Kiko types along when you type (needs Input Monitoring; she only counts key presses).
+    static var typingReactions: Bool {
+        get { d.object(forKey: "kiko.typing") as? Bool ?? true }
+        set { d.set(newValue, forKey: "kiko.typing") }
+    }
+
     // MARK: charging effect
 
     /// Glow, sparkles and extra bounce for the first minute after plugging in.

@@ -125,9 +125,13 @@ enum KikoPace {
 /// only; it never reads what was typed. Needs Input Monitoring permission.
 private func kikoTypingTapCallback(proxy: CGEventTapProxy, type: CGEventType,
                                    event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    if type == .keyDown, let refcon {
-        let pet = Unmanaged<Pet>.fromOpaque(refcon).takeUnretainedValue()
+    guard let refcon else { return Unmanaged.passUnretained(event) }
+    let pet = Unmanaged<Pet>.fromOpaque(refcon).takeUnretainedValue()
+    if type == .keyDown {
         pet.noteKeystroke()
+    } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        // macOS switches a slow tap off; switch it straight back on.
+        pet.reenableTypingTap()
     }
     return Unmanaged.passUnretained(event)
 }
@@ -429,7 +433,7 @@ final class Pet {
                                                          reason: "Kiko animation")
         last = CACurrentMediaTime()
         frames.start(for: view) { [weak self] now in self?.tick(at: now) }
-        startTypingMonitor()
+        syncTypingMonitor()
 
         // Fullscreen changes need to be caught promptly, even if the display link
         // slows down while another app takes over the screen.
@@ -1629,6 +1633,31 @@ final class Pet {
     }
 
     // MARK: typing reactions
+
+    /// Asks macOS for Input Monitoring once (it adds Kiko to the list in System Settings).
+    private var askedForInputMonitoring = false
+
+    func reenableTypingTap() {
+        if let port = typingTapPort { CGEvent.tapEnable(tap: port, enable: true) }
+    }
+
+    /// Typing reactions are on and macOS allows listening to key presses.
+    var typingReady: Bool { typingTapPort != nil }
+
+    /// Starts or stops the key listener to match Settings; called at launch and every few seconds,
+    /// so it starts working as soon as permission is granted, with no restart.
+    func syncTypingMonitor() {
+        if !KikoPrefs.typingReactions { stopTypingMonitor(); return }
+        if typingTapPort != nil { return }
+        if !CGPreflightListenEventAccess() {
+            if !askedForInputMonitoring {
+                askedForInputMonitoring = true
+                _ = CGRequestListenEventAccess()
+            }
+            return
+        }
+        startTypingMonitor()
+    }
 
     private func startTypingMonitor() {
         guard typingTapPort == nil else { return }
@@ -3080,6 +3109,7 @@ final class Pet {
     private func slowChecks() {
         motionScale = KikoMovement.reduceMotion ? 0.3 : 1
         calendarChecks()
+        if typingTapPort == nil, Int(clock) % 3 == 0 { syncTypingMonitor() }
         if KikoNotch.mode == .always && !quiet { syncNotch() }   // follows display changes
         // reminders
         for r in Reminders.takeDue() {

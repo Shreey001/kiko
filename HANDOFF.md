@@ -154,3 +154,7 @@ Cut from the user's Nano Banana sheets (`Art/talk.jpeg`, `held.jpeg`, `run.jpeg`
 - `Held/held_1..4`: grabbing hangs her by the scruff under the cursor; held_1 surprised (0.45 s), held_2/3 kicking while dragged, held_1 again just after, held_4 calm after 1.4 s still; gentle sway.
 - `Moving/run8_1..8`: `Sprites.run` is the 8-frame gallop when present; `Sprites.runFrame(phase)` keeps the same stride timing (phase counts 4 per stride).
 - `Sleep/sw_1..6`: nap = sw_1→sw_2 (doze) → sleep pose sw_3 with sw_4 ear twitch for 0.7 s every 6–11 s → wake sw_5→sw_6 (lift head, rub eye) → stretch. Clicking her asleep shows sw_5 "five more minutes…".
+
+## Typing reactions fixed (17 Dec, night)
+
+The key listener silently never started: Kiko never asked for Input Monitoring, only tried once at launch, didn't re-enable the tap when macOS disabled it (timeout), and every ad-hoc rebuild changed the code signature so macOS forgot the grant. Now: `Pet.syncTypingMonitor()` (launch + every ~3 s while off) asks once via `CGRequestListenEventAccess()` and starts the tap as soon as `CGPreflightListenEventAccess()` allows; the callback re-enables on `tapDisabledByTimeout/UserInput`; Settings → Behaviour → Typing has "Type along with you" (`kiko.typing`) plus a "Needs Input Monitoring → Open Settings" row while not allowed. `make-app.sh` signs with a fixed designated requirement (`identifier "np.shreejan.kiko"`) so permissions survive rebuilds. Notch typing uses the same feed (`notch.noteTyping`).
