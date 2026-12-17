@@ -1,9 +1,13 @@
 name: Release
 
-# Push a tag like v1.0.0 and this builds Kiko-1.0.0.dmg and publishes it as a GitHub release.
+# Builds Kiko-<version>.dmg and attaches it to a GitHub release. Starts when you either
+#  - push a tag:  git tag -a v1.0.0 -m "Kiko 1.0.0" && git push origin v1.0.0
+#  - or publish a release on github.com (Releases → Draft a new release → tag v1.0.0 → Publish)
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -22,7 +26,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(cat VERSION)"
+          TAG="${GITHUB_REF_NAME}"
           NOTES="docs/release-notes/$VERSION.md"
           [ -f "$NOTES" ] || NOTES=/dev/null
-          gh release create "$GITHUB_REF_NAME" "dist/Kiko-$VERSION.dmg" \
-            --title "Kiko $VERSION" --notes-file "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/Kiko-$VERSION.dmg" --clobber
+            gh release edit "$TAG" --title "Kiko $VERSION" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "dist/Kiko-$VERSION.dmg" --title "Kiko $VERSION" --notes-file "$NOTES"
+          fi
