@@ -620,17 +620,34 @@ private final class NotchView: NSView {
         }
     }
 
+    /// Live activities show as small "wings" either side of the notch, like the iPhone's
+    /// Dynamic Island, instead of stretching the island: music > timer > upcoming event.
+    private enum Wing { case music, timer, event(Int) }
+
+    private var wing: Wing? {
+        guard !panelOpen, message == nil else { return nil }
+        if showMusicControls && songShown { return .music }
+        if focusActive { return .timer }
+        if let m = eventSoonMinutes { return .event(m) }
+        return nil
+    }
+
+    private static let wingWidth: CGFloat = 40
+
     /// Where the island wants to be; springs chase this every frame.
     private func targetSize() -> CGSize {
         if panelOpen { return CGSize(width: 470, height: 178) }
         if message != nil { return CGSize(width: 384, height: 118) }
+        if wing != nil {
+            let base = hardwareNotch?.width ?? 150
+            let h = max(hardwareNotch?.height ?? 30, 30)
+            return CGSize(width: base + Self.wingWidth * 2 + 6 * smooth(wake), height: h + 2 * smooth(wake))
+        }
         if collapsedIdle && !liveActivity && time > reactionUntil {
             if let n = hardwareNotch { return n }
             return CGSize(width: 190, height: 0)        // no notch: tucked away until hovered
         }
         var w: CGFloat = 236
-        if showMusicControls && songShown && !focusActive { w = 300 }
-        if eventSoonMinutes != nil && !music { w = max(w, 300) }
         if let n = hardwareNotch { w = max(w, n.width + 64) }
         return CGSize(width: w + 10 * smooth(wake), height: 42 + 5 * smooth(wake))
     }
@@ -722,10 +739,7 @@ private final class NotchView: NSView {
             }
         } else {
             let island = islandRect()
-            if showMusicControls {
-                for r in transportRects(in: island) { addCursorRect(r, cursor: .pointingHand) }
-            }
-            if focusActive { addCursorRect(focusRect(in: island), cursor: .pointingHand) }
+            if wing == nil && focusActive { addCursorRect(focusRect(in: island), cursor: .pointingHand) }
         }
     }
 
@@ -763,13 +777,7 @@ private final class NotchView: NSView {
         // of falling through to the app underneath. Music transport and the
         // focus ring intercept their clicks; anywhere else opens the card.
         if message == nil {
-            if showMusicControls {
-                let rects = transportRects(in: island)
-                if rects[0].contains(p) { onMusicControl?("prev"); return }
-                if rects[1].contains(p) { onMusicControl?("playpause"); return }
-                if rects[2].contains(p) { onMusicControl?("next"); return }
-            }
-            if focusActive && focusRect(in: island).contains(p) {
+            if wing == nil && focusActive && focusRect(in: island).contains(p) {
                 onToggleFocus?()
                 return
             }
@@ -1226,7 +1234,15 @@ private final class NotchView: NSView {
         // of it and is clipped to its outline, so nothing hangs below it.
         drawIsland(island)
 
-        let miniAlpha = (1 - min(1, e * 6)) * (1 - collapseBlend)
+        let currentWing = wing
+        if let w = currentWing {
+            NSGraphicsContext.saveGraphicsState()
+            islandPath(island).addClip()
+            drawWing(w, island: island, alpha: 1 - min(1, e * 6))
+            NSGraphicsContext.restoreGraphicsState()
+        }
+
+        let miniAlpha = (1 - min(1, e * 6)) * (1 - collapseBlend) * (currentWing == nil ? 1 : 0)
         if miniAlpha > 0.01 && island.height > 8 {
             NSGraphicsContext.saveGraphicsState()
             islandPath(island).addClip()
@@ -2015,6 +2031,64 @@ private final class NotchView: NSView {
                 .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.8 * alpha)])
         }
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// The left and right wings beside the notch.
+    private func drawWing(_ w: Wing, island: NSRect, alpha: CGFloat) {
+        guard alpha > 0.01, island.height > 12 else { return }
+        let notchW = min(hardwareNotch?.width ?? 150, island.width - 20)
+        let wingW = max(10, (island.width - notchW) / 2)
+        let leftC = NSPoint(x: island.minX + wingW / 2 + 2, y: island.midY)
+        let rightC = NSPoint(x: island.maxX - wingW / 2 - 2, y: island.midY)
+        let side = min(22, island.height - 8)
+
+        switch w {
+        case .music:
+            drawArtwork(track?.artwork, in: NSRect(x: leftC.x - side / 2, y: leftC.y - side / 2, width: side, height: side),
+                        radius: 6, alpha: alpha)
+            // Tiny Kiko dancing while it plays, sitting still while it's paused.
+            let sprite: Sprite = music ? danceFrames[Int(time * 1.55 * paceNow) % 4] : (isBlinking() ? sitBlink : sit)
+            let h = island.height - 5
+            let wpx = h * sprite.units.width / max(0.1, sprite.units.height)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current?.imageInterpolation = .high
+            sprite.image.draw(in: NSRect(x: rightC.x - wpx / 2, y: island.minY + 2, width: wpx, height: h),
+                              from: .zero, operation: .sourceOver, fraction: alpha)
+            NSGraphicsContext.restoreGraphicsState()
+        case .timer:
+            guard let f = focusProvider?() else { return }
+            let r: CGFloat = side / 2 - 1
+            NSColor(calibratedWhite: 1, alpha: 0.18 * alpha).setStroke()
+            let ring = NSBezierPath(ovalIn: NSRect(x: leftC.x - r, y: leftC.y - r, width: r * 2, height: r * 2))
+            ring.lineWidth = 2.5
+            ring.stroke()
+            let frac = f.total > 0 ? min(1, max(0, 1 - f.remaining / f.total)) : 0
+            if frac > 0.003 {
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: leftC, radius: r, startAngle: 90, endAngle: 90 - 360 * frac, clockwise: true)
+                NSColor(calibratedRed: 1, green: 0.72, blue: 0.35, alpha: alpha).setStroke()
+                arc.lineWidth = 2.5
+                arc.lineCapStyle = .round
+                arc.stroke()
+            }
+            let secs = Int(ceil(f.remaining))
+            drawWingText(secs >= 600 ? "\(secs / 60)m" : String(format: "%d:%02d", secs / 60, secs % 60),
+                         at: rightC, dim: !f.running, alpha: alpha)
+        case .event(let mins):
+            if let e = nextEvent {
+                e.color.withAlphaComponent(alpha).setFill()
+                NSBezierPath(ovalIn: NSRect(x: leftC.x - 4.5, y: leftC.y - 4.5, width: 9, height: 9)).fill()
+            }
+            drawWingText(mins <= 0 ? "now" : (mins >= 60 ? "\(mins / 60)h" : "\(mins)m"), at: rightC, dim: false, alpha: alpha)
+        }
+    }
+
+    private func drawWingText(_ text: String, at c: NSPoint, dim: Bool, alpha: CGFloat) {
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: NSColor(calibratedWhite: dim ? 0.6 : 0.95, alpha: alpha)]
+        let size = (text as NSString).size(withAttributes: attrs)
+        (text as NSString).draw(at: NSPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
     }
 
     /// Album art at the left of the small island while a song plays.

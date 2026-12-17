@@ -130,3 +130,7 @@ At the user's request, Kiko no longer watches the microphone or camera at all: t
 ## Notch card redesign (17 Dec, night)
 
 When nothing is playing, the opened notch card no longer shows stat bars. Instead: big animated Kiko on the left (hello wave for 1.8 s on open, then the 20-frame idle routine; still dances/eats as before), a time-of-day greeting with date/time (or "nom nom"/"thank you" while feeding), a gear button that opens Settings on the Notch tab, and three tiles: **next event** (or "Set up ›" → Settings → Notch), **weather** from Kiko's city (or "Set city ›" → Settings → Effects), **battery** (or today's steps on desktops). Bottom row (feed buttons + 5/15/25 m timers) unchanged. Data comes from `Pet.notchInfo()` via `NotchBar.infoProvider`; `NotchBar.onOpenSettings` → `AppDelegate.openSettings(_:)`; Settings can open on a tab (`SettingsModel`, `SettingsWindow.present(tab:)`).
+
+## Notch wings (17 Dec, night)
+
+The small island no longer stretches or shows play/pause/skip buttons. Live activities show as **wings** either side of the hardware notch (`NotchView.Wing`, `drawWing`), at notch height, 40 pt each side: **music** = album art left, tiny Kiko dancing right (sitting while paused); **timer** = progress ring left, time left right; **upcoming event** = calendar colour dot left, "12m"/"now" right. Priority music > timer > event. Mini Kiko is hidden while wings show. Any click or hover opens the card, which has the full controls.
