@@ -451,7 +451,6 @@ private final class NotchView: NSView {
     private var nextSparkAt: CFTimeInterval = 0
     private var wingKikoPoint: CGPoint?        // where wing Kiko is, set while drawing
     private var bigKikoRect: NSRect?           // where card Kiko is, set while drawing
-    private var titleWidthCache: (String, CGFloat) = ("", 0)
     private var songLastPlaying: CFTimeInterval = -1000
     private var songPlayingState = false
 
@@ -641,19 +640,10 @@ private final class NotchView: NSView {
     }
 
     private static let wingWidth: CGFloat = 40
-    private static let titleFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
-
-    /// Poster + song name (up to half the notch's width) on the left; the right wing
-    /// mirrors it, so the island stays centred, and becomes Kiko's dance floor.
-    private func musicWingWidth(notchWidth: CGFloat, height: CGFloat) -> CGFloat {
-        let title = track?.title ?? ""
-        if titleWidthCache.0 != title {
-            titleWidthCache = (title, (title as NSString).size(withAttributes: [.font: Self.titleFont]).width)
-        }
-        let art = min(22, height - 8)
-        let text = min(titleWidthCache.1, notchWidth * 0.5)
-        return max(70, 10 + art + 7 + text + 10)
-    }
+    /// Music wings: poster + song time on the left; the right wing (same width, so the
+    /// island stays centred) is Kiko's dance floor.
+    private static let musicWingWidth: CGFloat = 70
+    private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
 
     /// Where the island wants to be; springs chase this every frame.
     private func targetSize() -> CGSize {
@@ -663,7 +653,7 @@ private final class NotchView: NSView {
             let base = hardwareNotch?.width ?? 150
             let h = max(hardwareNotch?.height ?? 30, 30)
             var side = Self.wingWidth
-            if case .music = w { side = musicWingWidth(notchWidth: base, height: h) }
+            if case .music = w { side = Self.musicWingWidth }
             return CGSize(width: base + side * 2 + 6 * smooth(wake), height: h + 2 * smooth(wake))
         }
         if collapsedIdle && !liveActivity && time > reactionUntil {
@@ -2070,22 +2060,22 @@ private final class NotchView: NSView {
 
         switch w {
         case .music:
-            // Left wing: poster, then the song name cut to fit.
-            let art = NSRect(x: island.minX + 10, y: island.midY - side / 2, width: side, height: side)
+            // Left wing: poster.
+            let artSide = min(side, 20)
+            let art = NSRect(x: island.minX + 8, y: island.midY - artSide / 2, width: artSide, height: artSide)
             drawArtwork(track?.artwork, in: art, radius: 6, alpha: alpha)
-            let textX = art.maxX + 7
-            let textW = max(0, island.minX + wingW - 8 - textX)
-            if textW > 12, let title = track?.title {
-                let para = NSMutableParagraphStyle()
-                para.lineBreakMode = .byTruncatingTail
+            // Then the song's time, ticking along.
+            if let t = track, t.duration > 0 {
+                let text = clock(t.position) as NSString
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: Self.titleFont, .foregroundColor: NSColor(calibratedWhite: 0.95, alpha: alpha), .paragraphStyle: para]
-                let th = (title as NSString).size(withAttributes: attrs).height
-                (title as NSString).draw(in: NSRect(x: textX, y: island.midY - th / 2, width: textW, height: th), withAttributes: attrs)
+                    .font: Self.timeFont, .foregroundColor: NSColor(calibratedWhite: music ? 0.95 : 0.6, alpha: alpha)]
+                let size = text.size(withAttributes: attrs)
+                let maxX = island.minX + wingW - 6
+                text.draw(at: NSPoint(x: max(art.maxX + 3, min(art.maxX + 5, maxX - size.width)), y: island.midY - size.height / 2), withAttributes: attrs)
             }
 
             // Right wing: Kiko dances her way back and forth across it (sits while paused).
-            let floorMin = island.maxX - wingW + 6, floorMax = island.maxX - 8
+            let floorMin = island.maxX - wingW + 4, floorMax = island.maxX - 6
             let sprite: Sprite = music ? danceFrames[Int(time * 1.55 * paceNow) % 4] : (isBlinking() ? sitBlink : sit)
             let h = island.height - 5
             let wpx = h * sprite.units.width / max(0.1, sprite.units.height)

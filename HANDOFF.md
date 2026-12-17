@@ -138,3 +138,7 @@ The small island no longer stretches or shows play/pause/skip buttons. Live acti
 ## Music wing v2 (17 Dec, night)
 
 Music wings: left = poster + song title (truncated to at most half the notch's width; `musicWingWidth`), right mirrors that width so the island stays centred and is Kiko's dance floor: she dance-walks back and forth across it (sine path, facing the way she moves; sits while paused). Warm music sparks (♪ ♫ ✦ ✧) float up from wing Kiko, and from the big Kiko in the open card while music plays (`Spark`, `updateSparks`, `drawSparks`, clipped to the island; off with Reduce motion).
+
+## Music wing v3 (17 Dec, night)
+
+Back to small wings: music wings are a fixed 70 pt each side of the notch (`musicWingWidth`). Left = poster + the song's elapsed time (ticking, dimmed while paused); no title. Right = Kiko dance-walking across the whole wing (sits while paused), with sparks.
