@@ -286,7 +286,7 @@ private struct WelcomeOnboardingView: View {
                     Button(action: copyClaudeHooks) {
                         HStack(spacing: 5) {
                             Image(systemName: copiedHooks ? "checkmark" : "doc.on.clipboard")
-                            Text(copiedHooks ? "Copied to Clipboard!" : "Copy Claude Hook")
+                            Text(copiedHooks ? "Connected!" : "Connect my agents")
                         }
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(inkPrimary)
@@ -409,8 +409,8 @@ private struct WelcomeOnboardingView: View {
     }
 
     private func copyClaudeHooks() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(AgentInbox.claudeHooks, forType: .string)
+        // One click now connects every agent on this Mac (no more pasting).
+        for a in AgentKind.allCases where AgentConnect.isInstalled(a) && !AgentConnect.isConnected(a) { try? AgentConnect.connect(a) }
         copiedHooks = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copiedHooks = false }
     }

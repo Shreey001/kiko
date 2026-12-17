@@ -13,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KikoPrefs.load(into: pet)
         pet.start()
         installKeyboardShortcuts()
+        // Anywhere on the Mac: ⌥P hear what you missed, ⌥M mute her sounds.
+        HotKeys.shared.register(keyCode: 35, modifiers: 2048) { [weak self] in self?.pet.recapNow() }
+        HotKeys.shared.register(keyCode: 46, modifiers: 2048) {
+            KikoUpdates.sounds.toggle()
+            if !KikoUpdates.sounds { SoundBoard.shared.stopAll() } else { SoundBoard.shared.play(.chirp) }
+        }
         pet.notch.onOpenSettings = { [weak self] page in
             self?.openSettings(page == "effects" ? .effects : .notch)
         }

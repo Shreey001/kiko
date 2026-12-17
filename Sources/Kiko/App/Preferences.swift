@@ -237,3 +237,54 @@ enum KikoNotch {
         set { d.set(newValue, forKey: "kiko.notch.alertNetwork") }
     }
 }
+
+/// Updates from agents and other apps: how Kiko tells you, and her sounds.
+enum KikoUpdates {
+    private static var d: UserDefaults { .standard }
+    private static func flag(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: key) as? Bool ?? fallback }
+
+    /// Shorten each update into one line (on-device Apple Intelligence when available).
+    static var summaries: Bool {
+        get { flag("kiko.updates.summaries", true) }
+        set { d.set(newValue, forKey: "kiko.updates.summaries") }
+    }
+    /// Say updates out loud with a Mac voice. Off: she squeaks instead.
+    static var readAloud: Bool {
+        get { flag("kiko.updates.readAloud", false) }
+        set { d.set(newValue, forKey: "kiko.updates.readAloud") }
+    }
+    /// The voice identifier for reading aloud (empty = the system default).
+    static var voice: String {
+        get { d.string(forKey: "kiko.updates.voice") ?? "" }
+        set { d.set(newValue, forKey: "kiko.updates.voice") }
+    }
+    /// Tell me about agent sessions finishing or needing me.
+    static var agentAlerts: Bool {
+        get { flag("kiko.updates.agents", true) }
+        set { d.set(newValue, forKey: "kiko.updates.agents") }
+    }
+    /// Tell me about other apps' notifications (needs Accessibility).
+    static var appAlerts: Bool {
+        get { flag("kiko.updates.apps", true) }
+        set { d.set(newValue, forKey: "kiko.updates.apps") }
+    }
+    /// Apps whose notifications Kiko has seen, and the ones switched off.
+    static var knownApps: [String] {
+        get { d.stringArray(forKey: "kiko.updates.knownApps") ?? [] }
+        set { d.set(newValue, forKey: "kiko.updates.knownApps") }
+    }
+    static var mutedApps: [String] {
+        get { d.stringArray(forKey: "kiko.updates.mutedApps") ?? [] }
+        set { d.set(newValue, forKey: "kiko.updates.mutedApps") }
+    }
+
+    /// Kiko's own noises: chirps, purrs, munching, snores.
+    static var sounds: Bool {
+        get { flag("kiko.sounds", true) }
+        set { d.set(newValue, forKey: "kiko.sounds") }
+    }
+    static var volume: Double {
+        get { d.object(forKey: "kiko.sounds.volume") as? Double ?? 0.45 }
+        set { d.set(newValue, forKey: "kiko.sounds.volume") }
+    }
+}

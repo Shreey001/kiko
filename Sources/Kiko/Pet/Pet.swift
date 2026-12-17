@@ -320,6 +320,12 @@ final class Pet {
     /// When a full-screen window was first seen, so a desktop swipe's brief flicker doesn't hide her.
     private var fullscreenSeenAt: Double?
     private var spaceObserver: NSObjectProtocol?
+    // Updates from agents and other apps
+    let appWatcher = AppNotificationWatcher()
+    private var newsQueue: [NewsItem] = []
+    private var newsBusyUntil: Double = 0
+    private var wasAway = false
+    private var nextSnoreAt: Double = 0
     private var lastHealAt: CFTimeInterval = 0
 
     // music and calls
@@ -405,6 +411,12 @@ final class Pet {
     func start() {
         bamboo.show()
         window.orderFrontRegardless()
+        appWatcher.onBanner = { [weak self] b in
+            let text = b.body.isEmpty ? b.title : b.body
+            self?.incoming(NewsItem(source: b.app, detail: b.body.isEmpty ? nil : b.title, text: text, short: text,
+                                    needsYou: false, fromAgent: false))
+        }
+        appWatcher.start()
         // Mini Kiko in the notch eats on her own; count it like a real snack.
         notch.onSnack = { [weak self] in self?.notchSnack() }
         // Clicked notch card: live stats plus Apple/Bamboo feeding.
@@ -602,6 +614,15 @@ final class Pet {
     }
 
     private func act(_ p: String, say: String?, for secs: Double, then next: (() -> Void)? = nil) {
+        switch p {
+        case "habit_yawn", "sleepy", "mood_tired": noise(.yawn)
+        case "mood_purr", "play_hug": noise(.purr)
+        case "life_startled", "shock": noise(.startled)
+        case "life_eat": noise(.munch)
+        case "desk_wave", "laugh": if Double.random(in: 0..<1) < 0.6 { noise(.chirp) }
+        case "turn_front": if Double.random(in: 0..<1) < 0.25 { noise(.chirp) }
+        default: break
+        }
         // Generated multi-frame cycles for formerly static poses.
         if p == "desk_wave" && Sprites.has("wave_1") {
             actAnim((1...6).map { "wave_\($0)" }, rate: 2.6, say: say, for: secs, then: next)
@@ -1086,6 +1107,7 @@ final class Pet {
         triggerSquash(-0.05)
         let newArt = Sprites.has("sw_3")
         nextEarTwitchAt = clock + .random(in: 5...9)
+        nextSnoreAt = clock + .random(in: 3...6)
         enter(.sleep, for: 25, pose: newArt ? "sw_3" : "life_curl", say: KikoMovement.chatter("z z z"), then: { [weak self] in
             guard let self = self else { return }
             if newArt {
@@ -1158,6 +1180,72 @@ final class Pet {
     /// Agent events: kind is "done" or "needs".
     func alert(kind: String, message: String) {
         deliver(message, urgent: kind == "needs", seconds: kind == "needs" ? 14 : 9)
+    }
+
+    // MARK: updates (agents and other apps)
+
+    /// A new update: shorten it, keep it in the news, and queue it for telling.
+    func incoming(_ item: NewsItem) {
+        Summarizer.short(item.text, from: item.source) { [weak self] short in
+            var it = item
+            it.short = short
+            KikoNews.shared.add(it)
+            self?.newsQueue.append(it)
+            self?.flushNews()
+        }
+    }
+
+    /// Tells the next update, or sums them up when three or more piled up.
+    private func flushNews() {
+        guard !newsQueue.isEmpty, clock >= newsBusyUntil else { return }
+        let anyInput = CGEventType(rawValue: ~0)!
+        let present = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < 60
+        if newsQueue.count >= 3 {
+            let batch = newsQueue
+            newsQueue = []
+            newsBusyUntil = clock + 14
+            Summarizer.recap(batch) { [weak self] text in
+                self?.tell(text, urgent: batch.contains { $0.needsYou }, seconds: 13, spoken: KikoUpdates.readAloud)
+                if present { KikoNews.shared.markRead() }
+            }
+            return
+        }
+        let it = newsQueue.removeFirst()
+        let secs: Double = it.needsYou ? 14 : 10
+        newsBusyUntil = clock + secs + 1
+        tell(it.line, urgent: it.needsYou, seconds: secs, spoken: KikoUpdates.readAloud)
+        if present { KikoNews.shared.markRead() }
+    }
+
+    /// ⌥P: Kiko sums up what you missed (or the last few updates), out loud.
+    func recapNow(spoken: Bool = true) {
+        let news = KikoNews.shared
+        let items = news.unread.isEmpty ? Array(news.recent.prefix(3)) : news.unread
+        guard !items.isEmpty else { tell("nothing new 🎋 all quiet!", urgent: false, seconds: 3, spoken: spoken); return }
+        Summarizer.recap(items) { [weak self] text in
+            self?.tell(text, urgent: false, seconds: 12, spoken: spoken)
+            news.markRead()
+        }
+    }
+
+    private func tell(_ text: String, urgent: Bool, seconds: Double, spoken: Bool) {
+        deliver(Summarizer.clip(text, 150), urgent: urgent, seconds: seconds)
+        if spoken { KikoVoice.shared.say(text) } else { SoundBoard.shared.play(urgent ? .startled : .alert) }
+    }
+
+    /// Settings → "Show me" buttons.
+    func testAgentUpdate() {
+        incoming(NewsItem(source: "Claude Code", detail: "kiko", text: "Added one-click agent connections and taught Kiko to read notifications.",
+                          short: "", needsYou: false, fromAgent: true))
+    }
+    func testAppUpdate() {
+        incoming(NewsItem(source: "Messages", detail: "Sam", text: "are we still on for dinner at 7?", short: "", needsYou: false, fromAgent: false))
+    }
+
+    /// Her own noises, kept quiet while she's tucked away (full screen, hidden).
+    private func noise(_ s: KikoSound, volume: Float = 1) {
+        guard !quiet, !meetingHidden, mode != .hidden else { return }
+        SoundBoard.shared.play(s, volume: volume)
     }
 
     /// Kiko waves goodbye and fades away. `minutes` = come back by herself after that long.
@@ -2863,6 +2951,10 @@ final class Pet {
                 }
                 if clock < earTwitchUntil { sprite = "sw_4" }
             }
+            if clock >= nextSnoreAt, pose == "sw_3" || pose == "life_curl" {
+                nextSnoreAt = clock + .random(in: 10...18)
+                noise(.snore, volume: 0.55)
+            }
             let sleepBreath = breathing(rate: 1.1, depth: 0.04, liftAmp: 1.3)
             lift = sleepBreath.lift
             poseSquash = sleepBreath.squash
@@ -3175,7 +3267,18 @@ final class Pet {
             deliver("⏰ " + r.text, urgent: true, seconds: 25)
         }
 
-        if let e = AgentInbox.poll().last { alert(kind: e.kind, message: e.message); return }
+        let agentEvents = AgentConnect.poll(), inboxEvents = AgentInbox.poll()
+        if KikoUpdates.agentAlerts {
+            for e in agentEvents {
+                incoming(NewsItem(source: e.agent.rawValue, detail: e.project, text: e.text, short: e.text,
+                                  needsYou: e.needsYou, fromAgent: true))
+            }
+            for e in inboxEvents {
+                incoming(NewsItem(source: "Agent", detail: nil, text: e.message, short: e.message,
+                                  needsYou: e.kind == "needs", fromAgent: true))
+            }
+        }
+        flushNews()
         weather.refreshIfNeeded()
         if quiet || meetingHidden || mode == .hidden { return }
 
@@ -3207,6 +3310,13 @@ final class Pet {
 
         let anyInput = CGEventType(rawValue: ~0)!
         let idleSecs = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        // Back at the Mac after a while: sum up what came in meanwhile.
+        if idleSecs > 120 { wasAway = true } else if wasAway && idleSecs < 2 {
+            wasAway = false
+            if !KikoNews.shared.unread.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in self?.recapNow(spoken: KikoUpdates.readAloud) }
+            }
+        }
         let busy: Set<Mode> = [.sleep, .branch, .held, .hop, .fall, .climb, .slide, .peekOver, .hidden, .game, .hiding, .hang, .tug, .ball, .dance, .laser, .butterfly, .typing]
         if idleSecs > 180, !busy.contains(mode) {
             nap()

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AVFoundation
 
 /// Kiko's Settings (⌘,): a standard Mac settings window with four tabs.
 /// Everything that used to live in the long Settings submenu is here.
@@ -12,7 +13,7 @@ final class SettingsWindow: NSWindow {
     private let model = SettingsModel()
 
     init(pet: Pet, onShowWelcome: @escaping () -> Void) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 540, height: 500),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 680, height: 540),
                    styleMask: [.titled, .closable, .miniaturizable],
                    backing: .buffered, defer: false)
         title = "Kiko Settings"
@@ -34,7 +35,7 @@ final class SettingsWindow: NSWindow {
 }
 
 enum SettingsTab: String, CaseIterable {
-    case general = "General", behaviour = "Behaviour", movement = "Movement", notch = "Notch", effects = "Effects", alerts = "Agent alerts"
+    case general = "General", behaviour = "Behaviour", movement = "Movement", notch = "Notch", effects = "Effects", alerts = "Agents", notifications = "Notifications", sound = "Sound"
 
     var art: String {
         switch self {
@@ -44,6 +45,8 @@ enum SettingsTab: String, CaseIterable {
         case .notch: return "icon_dance"
         case .effects: return "icon_effects"
         case .alerts: return "icon_alerts"
+        case .notifications: return "icon_notifications"
+        case .sound: return "icon_sound"
         }
     }
 
@@ -54,7 +57,9 @@ enum SettingsTab: String, CaseIterable {
         case .movement: return "figure.walk"
         case .notch: return "capsule.fill"
         case .effects: return "sparkles"
-        case .alerts: return "bell.badge"
+        case .alerts: return "sparkles.rectangle.stack"
+        case .notifications: return "bell.badge"
+        case .sound: return "speaker.wave.2.fill"
         }
     }
 }
@@ -91,12 +96,14 @@ private struct KikoSettingsView: View {
                 case .movement: MovementTab()
                 case .notch: NotchTab(pet: pet)
                 case .effects: EffectsTab(pet: pet)
-                case .alerts: AlertsTab(pet: pet)
+                case .alerts: AgentsTab(pet: pet)
+                case .notifications: NotificationsTab(pet: pet)
+                case .sound: SoundTab(pet: pet)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 540, height: 500)
+        .frame(width: 680, height: 540)
         .tint(.kikoTerracotta)
     }
 }
@@ -421,44 +428,243 @@ private struct EffectsTab: View {
 
 // MARK: Agent alerts
 
-private struct AlertsTab: View {
+// MARK: Agents
+
+private struct AgentsTab: View {
     let pet: Pet
-    @State private var copied = false
+    @ObservedObject private var news = KikoNews.shared
+    @State private var on = KikoUpdates.agentAlerts
+    @State private var refresh = 0
+    @State private var problem: String?
 
     var body: some View {
         Form {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Kiko tells you when Claude Code, Codex or a terminal job finishes, or needs you.")
-                    Text("Tools drop a note into ~/.kiko/inbox and Kiko shows it in the notch.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kiko runs over when a coding agent finishes or needs your OK, and tells you what it did.")
+                    Text("Connect adds Kiko's hook to the agent's settings (your old file is kept as a .kiko-backup). Sessions you start after that report to Kiko.")
                         .font(.caption).foregroundColor(.secondary)
                 }
                 .padding(.vertical, 2)
             }
-            Section("Set up") {
+            Section("Your agents") {
+                ForEach(AgentKind.allCases) { a in
+                    AgentRow(agent: a, refresh: refresh) { connected in toggle(a, connected) }
+                }
+                if let p = problem { Text(p).font(.caption).foregroundColor(.red) }
+            }
+            Section {
+                Toggle(isOn: $on) {
+                    RowLabel(title: "Session alerts", hint: "Comes over right away when a session finishes or needs you.")
+                }
+                .onChange(of: on) { KikoUpdates.agentAlerts = $0 }
                 HStack {
-                    RowLabel(title: "Claude Code hooks", hint: "Paste them into ~/.claude/settings.json.")
+                    RowLabel(title: "See what it looks like", hint: "Kiko walks over as if a session had just finished.")
                     Spacer()
-                    Button(copied ? "Copied" : "Copy hooks") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(AgentInbox.claudeHooks, forType: .string)
-                        copied = true
-                    }
+                    Button("Show me") { pet.testAgentUpdate() }
                 }
                 HStack {
-                    RowLabel(title: "Inbox folder", hint: "Where alerts arrive.")
+                    RowLabel(title: "Other tools", hint: "Anything can write a line to ~/.kiko/inbox, like done|tests passed.")
                     Spacer()
                     Button("Open folder") { NSWorkspace.shared.open(AgentInbox.folder) }
                 }
             }
-            Section {
-                HStack {
-                    RowLabel(title: "Try it", hint: "Kiko shows a pretend alert.")
-                    Spacer()
-                    Button("Send a test alert") { pet.alert(kind: "done", message: "this is a test alert 🎋") }
-                }
+            Section("Recent") {
+                let items = news.recent.filter { $0.fromAgent }
+                if items.isEmpty { Text("Nothing yet.").foregroundColor(.secondary) }
+                ForEach(Array(items.prefix(8))) { NewsRow(item: $0) }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func toggle(_ a: AgentKind, _ connected: Bool) {
+        do {
+            if connected { try AgentConnect.disconnect(a) } else { try AgentConnect.connect(a) }
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+        refresh += 1
+    }
+}
+
+private struct AgentRow: View {
+    let agent: AgentKind
+    let refresh: Int
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        let installed = AgentConnect.isInstalled(agent)
+        let connected = AgentConnect.isConnected(agent)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(agent.rawValue)
+                    Text(connected ? "Connected" : (installed ? "Not connected" : "Not on this Mac"))
+                        .font(.caption).foregroundColor(connected ? .green : .secondary)
+                }
+                Text(agent.blurb).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            Button(connected ? "Disconnect" : "Connect") { onToggle(connected) }
+                .disabled(!installed && !connected)
+        }
+    }
+}
+
+private struct NewsRow: View {
+    let item: NewsItem
+    var body: some View {
+        HStack(alignment: .top) {
+            Text(item.needsYou ? "Needs you" : (item.fromAgent ? "Finished" : item.source))
+                .font(.caption).foregroundColor(.secondary).frame(width: 78, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(item.short).font(.caption).foregroundColor(.secondary).lineLimit(2)
+            }
+            Spacer()
+            Text(item.date, style: .time).font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    private var title: String {
+        guard let d = item.detail else { return item.source }
+        return item.fromAgent ? "\(item.source) · \(d)" : d
+    }
+}
+
+// MARK: Notifications
+
+private struct NotificationsTab: View {
+    let pet: Pet
+    @ObservedObject private var news = KikoNews.shared
+    @State private var trusted = AppNotificationWatcher.trusted
+    @State private var on = KikoUpdates.appAlerts
+    @State private var summaries = KikoUpdates.summaries
+    @State private var readAloud = KikoUpdates.readAloud
+    @State private var muted = Set(KikoUpdates.mutedApps)
+    @State private var known = KikoUpdates.knownApps
+    private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    RowLabel(title: trusted ? "Read notifications · Allowed" : "Read notifications · Not allowed",
+                             hint: trusted ? "Kiko can see banners from other apps as they arrive."
+                                           : "1. Press Allow.  2. In the window that opens, switch Kiko on. That's all.")
+                    Spacer()
+                    if !trusted { Button("Allow") { AppNotificationWatcher.requestPermission() }.buttonStyle(.borderedProminent) }
+                }
+                Toggle(isOn: $on) {
+                    RowLabel(title: "Tell me about other apps", hint: "She tells you each message as it arrives, and sums them up when three pile up or you're back.")
+                }
+                .onChange(of: on) { KikoUpdates.appAlerts = $0 }
+            }
+            Section("How Kiko tells you") {
+                Toggle(isOn: $summaries) {
+                    RowLabel(title: "Summaries", hint: "Shortens each update to one line, and sums up several at once. Uses Apple's on-device model when your Mac has it.")
+                }
+                .onChange(of: summaries) { KikoUpdates.summaries = $0 }
+                Toggle(isOn: $readAloud) {
+                    RowLabel(title: "Read aloud", hint: "Says it out loud with your Mac's voice. Off: she just squeaks.")
+                }
+                .onChange(of: readAloud) { KikoUpdates.readAloud = $0 }
+                HStack {
+                    RowLabel(title: "Hear what you missed", hint: "Press ⌥P anywhere and Kiko sums it up for you.")
+                    Spacer()
+                    Button("Tell me") { pet.recapNow() }
+                }
+            }
+            Section("Which apps") {
+                if known.isEmpty {
+                    Text("No apps yet. An app is added here the first time it sends you a notification.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                ForEach(known, id: \.self) { app in
+                    Toggle(app, isOn: Binding(
+                        get: { !muted.contains(app) },
+                        set: { v in
+                            if v { muted.remove(app) } else { muted.insert(app) }
+                            KikoUpdates.mutedApps = Array(muted)
+                        }))
+                }
+                HStack {
+                    RowLabel(title: "See what it looks like", hint: "Kiko walks over with a pretend message. Nothing is sent to anyone.")
+                    Spacer()
+                    Button("Show me") { pet.testAppUpdate() }
+                }
+            }
+            Section("Recent") {
+                let items = news.recent.filter { !$0.fromAgent }
+                if items.isEmpty { Text("Nothing yet.").foregroundColor(.secondary) }
+                ForEach(Array(items.prefix(8))) { NewsRow(item: $0) }
+                Text("Notification text stays in memory on this Mac. Nothing is saved or sent anywhere.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onReceive(tick) { _ in
+            trusted = AppNotificationWatcher.trusted
+            known = KikoUpdates.knownApps
+        }
+    }
+}
+
+// MARK: Sound
+
+private struct SoundTab: View {
+    let pet: Pet
+    @State private var on = KikoUpdates.sounds
+    @State private var volume = KikoUpdates.volume
+    @State private var voice = KikoUpdates.voice
+    private let voices = KikoVoice.voices
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $on) {
+                    RowLabel(title: "Sounds", hint: "Chirps, purrs, munching and the odd snore. ⌥M anywhere to mute.")
+                }
+                .onChange(of: on) { KikoUpdates.sounds = $0 }
+                HStack {
+                    Image(systemName: "speaker.fill").foregroundColor(.secondary)
+                    Slider(value: $volume, in: 0...1)
+                        .onChange(of: volume) { KikoUpdates.volume = $0 }
+                    Image(systemName: "speaker.wave.3.fill").foregroundColor(.secondary)
+                    Text("\(Int(volume * 100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+                }
+                .disabled(!on)
+                HStack {
+                    RowLabel(title: "Play a sound", hint: SoundBoard.shared.hasSounds ? "One of her noises, at this volume." : "Her sounds aren't installed yet.")
+                    Spacer()
+                    Button("Play") { SoundBoard.shared.play(KikoSound.allCases.randomElement() ?? .chirp) }
+                        .disabled(!on || !SoundBoard.shared.hasSounds)
+                }
+            }
+            Section("Reading voice") {
+                Picker("Voice", selection: $voice) {
+                    Text("System voice").tag("")
+                    ForEach(voices, id: \.identifier) { v in
+                        Text(label(v)).tag(v.identifier)
+                    }
+                }
+                .onChange(of: voice) { KikoUpdates.voice = $0 }
+                HStack {
+                    RowLabel(title: "Hear it", hint: "Used when Read aloud is on, and for ⌥P.")
+                    Spacer()
+                    Button("Hear it") { KikoVoice.shared.say("Hi! I'm Kiko. Claude just finished your notch fix.") }
+                }
+                Text("Apple's Premium voices sound much more natural, and they're free: System Settings → Accessibility → Spoken Content → System voice → Manage Voices.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func label(_ v: AVSpeechSynthesisVoice) -> String {
+        let q = v.quality == .premium ? " · Premium" : (v.quality == .enhanced ? " · Enhanced" : "")
+        return "\(v.name) (\(v.language))\(q)"
     }
 }

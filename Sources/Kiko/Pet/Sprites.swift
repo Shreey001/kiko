@@ -107,6 +107,12 @@ enum Sprites {
         return out
     }()
 
+    /// A sound from Sprites/Sounds, in any common format.
+    static func soundURL(_ name: String) -> URL? {
+        for ext in ["mp3", "m4a", "wav", "aiff"] { if let u = url(name, ext) { return u } }
+        return nil
+    }
+
     static func has(_ name: String) -> Bool { cache[name] != nil || url(name, "png") != nil }
 
     static func get(_ name: String) -> Sprite {
