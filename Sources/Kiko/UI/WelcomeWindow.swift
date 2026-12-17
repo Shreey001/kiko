@@ -12,14 +12,13 @@ final class WelcomeWindow: NSPanel {
 
     init(pet: Pet, onFinish: (() -> Void)? = nil) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 450),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 490),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         title = "Welcome to Kiko"
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
+        kikoTitlebar()
         isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear
@@ -39,7 +38,7 @@ final class WelcomeWindow: NSPanel {
         contentView = hostingView
         // Pin the hosting view to the intended content size so SwiftUI's
         // flexible content can't inflate the panel to fullscreen size.
-        contentView?.frame = NSRect(x: 0, y: 0, width: 560, height: 450)
+        contentView?.frame = NSRect(x: 0, y: 0, width: 560, height: 490)
         contentView?.autoresizingMask = [.width, .height]
     }
 
@@ -101,7 +100,7 @@ private struct WelcomeOnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 24)
+            Spacer(minLength: 8)
 
             Group {
                 switch step {
@@ -159,15 +158,10 @@ private struct WelcomeOnboardingView: View {
             .padding(.top, 14)
             .padding(.bottom, 22)
         }
-        .frame(width: 560, height: 450)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(bgPaper)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(borderTone, lineWidth: 1)
-                )
-        )
+        .padding(.top, KikoTheme.titlebarHeight)
+        .frame(width: 560, height: 490)
+        .kikoWindowBackground()
+        .ignoresSafeArea()
     }
 
     private var primaryButtonTitle: String {

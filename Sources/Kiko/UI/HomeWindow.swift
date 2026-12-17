@@ -4,20 +4,19 @@ import SwiftUI
 /// "Kiko Home": Kiko's main window. Overview has her needs, care and games;
 /// Today has everything she has done today (what used to be the "Kiko's day" card).
 final class HomeWindow: NSPanel {
-    static let size = NSSize(width: 580, height: 630)
+    static let size = NSSize(width: 580, height: 664)
     private let model: HomeModel
 
     init(pet: Pet, onOpenSettings: @escaping () -> Void) {
         model = HomeModel()
         super.init(
             contentRect: NSRect(origin: .zero, size: HomeWindow.size),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         title = "Kiko Home"
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
+        kikoTitlebar()
         isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear
@@ -97,10 +96,11 @@ private struct KikoHomeView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 26)
-        .padding(.top, 30)
+        .padding(.top, KikoTheme.titlebarHeight + 4)
         .padding(.bottom, 22)
         .frame(width: HomeWindow.size.width, height: HomeWindow.size.height)
         .kikoWindowBackground()
+        .ignoresSafeArea()
         .tint(.kikoTerracotta)
         .onAppear(perform: sync)
         .onReceive(timer) { _ in sync() }
@@ -119,7 +119,6 @@ private struct KikoHomeView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("Kiko Home").font(KikoTheme.title()).foregroundColor(.kikoInk)
             statusBadge
             Spacer()
             Button(action: onOpenSettings) {

@@ -31,6 +31,8 @@ enum KikoTheme {
     static let windowRadius: CGFloat = 20
     static let cardRadius: CGFloat = 14
     static let controlRadius: CGFloat = 9
+    /// Height of the title bar band in Home and Welcome (a unified toolbar).
+    static let titlebarHeight: CGFloat = 52
 
     static func title(_ size: CGFloat = 20) -> Font { .system(size: size, weight: .bold, design: .rounded) }
     static let section = Font.system(size: 13, weight: .semibold)
@@ -188,6 +190,20 @@ extension NSWindow {
         // Note: .canJoinAllSpaces must not be combined with .moveToActiveSpace (AppKit throws).
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isReleasedWhenClosed = false
+    }
+
+    /// The same title bar as Settings for Kiko's own painted windows (Home, Welcome):
+    /// a taller band with the window buttons centred in it and the window's name beside
+    /// them, while the paper background still runs underneath. SwiftUI content should
+    /// ignore the safe area and start `KikoTheme.titlebarHeight` from the top.
+    func kikoTitlebar() {
+        titleVisibility = .visible
+        titlebarAppearsTransparent = true
+        let bar = NSToolbar(identifier: "kiko.titlebar")
+        bar.allowsUserCustomization = false
+        toolbar = bar
+        toolbarStyle = .unified
+        titlebarSeparatorStyle = .none
     }
 }
 
