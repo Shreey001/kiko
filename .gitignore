@@ -3,3 +3,6 @@ Kiko.app/
 .DS_Store
 *.zip
 .swiftpm/
+
+dist/
+*.dmg

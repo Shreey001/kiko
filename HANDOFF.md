@@ -217,3 +217,10 @@ Doki (running alongside) already owns ⌥P and ⌥M, so `RegisterEventHotKey` fa
 
 - `UI/WelcomeWindow.swift`: 600×540, 6 steps: Hi I'm Kiko → Her little life (6 tiles: trot, window swing, dance, snacks, games, naps) → She moves into your notch (mock music island + notes) → She keeps you posted (live Connect buttons per agent, Accessibility Allow with live status) → How she tells you (Summaries, Read aloud, Morning brief, Her sounds toggles + ⌥⌘R / ⌥⌘M keycaps) → Kiko is ready (menu bar face mock, open at login, Nepal note). Old "Zero Permissions"/leaf/copy-hooks copy gone.
 - Bug fix: the batch-2 edge-peek frames were named peek_1..4 and collided with the older notch peek_1..3 art (Sprites indexes by file name). Renamed to `Edge/edgepeek_1..4`; restored the original peek_1..3 entries in sprites.json. Keep sprite file names unique across folders.
+
+## Release 1.0.0 (17 Dec, night)
+
+- `VERSION` (1.0.0) feeds CFBundleShortVersionString; CFBundleVersion = commit count. `make-dmg.sh` → `dist/Kiko-<version>.dmg` (app + Applications link, volume icon when SetFile exists).
+- CI: `build.yml` moved to `macos-latest` (macos-14 was retired; every run had been failing instantly). `release.yml`: push a `v*` tag → builds the dmg on GitHub and publishes a release with `docs/release-notes/<version>.md`.
+- README rewritten (install, features, privacy, build, credits) with `docs/hero.png` (icon + poses from the real art).
+- Next release: bump `VERSION`, add release notes, `git tag vX.Y.Z && git push --tags`.

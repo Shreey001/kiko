@@ -1,0 +1,28 @@
+name: Release
+
+# Push a tag like v1.0.0 and this builds Kiko-1.0.0.dmg and publishes it as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # full history, so the build number is the commit count
+      - name: Build the app and the disk image
+        run: bash make-dmg.sh
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(cat VERSION)"
+          NOTES="docs/release-notes/$VERSION.md"
+          [ -f "$NOTES" ] || NOTES=/dev/null
+          gh release create "$GITHUB_REF_NAME" "dist/Kiko-$VERSION.dmg" \
+            --title "Kiko $VERSION" --notes-file "$NOTES"

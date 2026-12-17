@@ -1,71 +1,78 @@
+<p align="center"><img src="docs/hero.png" alt="Kiko, a red panda desktop pet for macOS" width="800"></p>
+
 # Kiko 🎋
 
-A little red panda who lives on your Mac, in a bamboo stalk at the edge of your screen.
+A little red panda who lives on your Mac. She wanders along the bottom of your screen and the tops of your windows, naps when you're away and dances to your songs. She moves into the notch when you go full screen, and comes running with news from your coding agents and your apps.
 
-Made in Nepal, for the red pandas of Nepal. Red pandas are endangered: there may be fewer than 10,000 left in the wild. Kiko's menu has a link to Red Panda Network, who protect them.
+Made in Nepal, for the red pandas of Nepal. Fewer than 10,000 are left in the wild; Kiko's menu links to [Red Panda Network](https://redpandanetwork.org), who protect them.
 
-## Run it
+## Install
+
+1. Download **Kiko-1.0.0.dmg** from [Releases](../../releases).
+2. Open it and drag **Kiko** into **Applications**.
+3. Open Kiko from Applications. The first time, macOS says it can't check the app, because Kiko isn't signed with a paid Apple developer account. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+
+Prefer Terminal? `xattr -dr com.apple.quarantine /Applications/Kiko.app` does the same.
+
+Kiko needs macOS 13 or later. Look for her face in your menu bar: everything lives there.
+
+## What she does
+
+**Her little life**
+- Walks, trots and runs along the bottom of the screen and the tops of your windows, and rides along when you move a window
+- Sits on window edges swinging her legs, peeks in from the screen edge, climbs her bamboo stalk and slides down
+- Naps when you've been away a while (with tiny snores), and wakes up happy when you're back
+- Dances to music with 12 different moves, in turns with normal life so she isn't dancing all the time
+- Eats bamboo and apples, plays games (leaf catch, laser, butterfly, tug of war), gets bored and works on her little laptop
+- Click to pet her, drag to carry her
+
+**The notch**
+- In full-screen apps (or always, if you like) she moves into the notch
+- Now Playing: the song's artwork and time on one side, Kiko dancing on the other
+- Focus timers, reminders, your next calendar event, and little heads-ups like AirPods connecting or low battery
+
+**She keeps you posted**
+- **Coding agents:** one-click Connect for Claude Code, Gemini CLI and Codex (Settings → Agents). When a session finishes or needs your OK, she tells you what it did.
+- **Other apps:** WhatsApp, Mail, Slack and anything else that shows a banner (needs Accessibility permission; the text stays on your Mac).
+- **Summaries:** one short line per update, and a sum-up when several pile up or when you come back. Uses Apple's on-device model when your Mac has it.
+- **Morning brief:** when you start your Mac, a hello with the weather, your next event and anything waiting.
+- **Read aloud** with your Mac's voice, or just a squeak.
+- **⌥⌘R** anywhere: "what did I miss?" **⌥⌘M**: her sounds on or off.
+
+## Build it yourself
 
 ```
-cd ~/Desktop/kiko/KikoApp
-swift run -c release
-```
-
-Kiko walks out, a bamboo stalk grows at the bottom right, and a 🍃 leaf appears in your menu bar. Press Ctrl+C in Terminal to stop.
-
-## Make a real app
-
-```
-bash make-app.sh
+git clone https://github.com/Shreey001/kiko.git
+cd kiko
+bash make-app.sh      # builds Kiko.app
 open Kiko.app
+bash make-dmg.sh      # builds dist/Kiko-<version>.dmg
 ```
 
-Drag `Kiko.app` into Applications. Start at login: System Settings → General → Login Items → add Kiko.
+You need the Xcode command line tools (`xcode-select --install`). Releases are built by GitHub Actions: push a tag like `v1.0.0` and `.github/workflows/release.yml` builds the disk image and publishes it.
 
-## What Kiko does
+## Agent alerts by hand
 
-- **Walks** along the bottom of your screen and along the tops of your windows
-- **Hops** up onto windows, and falls off if you move the window ("whoa!")
-- **Climbs the bamboo**, naps draped over the top, then slides down ("wheee!")
-- **Peeks** from the left edge of the screen, and runs off if your cursor comes close
-- **Curls up asleep** when you've been away 3 minutes, and is sleepier late at night
-- **Dances** when music plays anywhere on your Mac, with little floating notes (toggle in the menu)
-- **Chases a laser pointer toy**: lead the dot with your mouse, or let it wander
-- **Butterfly flutter 🦋**: your moving cursor becomes a flower she orbits; when the mouse rests she wanders on her own, and Kiko stalks along her ledge, crouches and pounces with a hop as the butterfly darts away (Play a game → Butterfly flutter). She also sometimes releases one all on her own while roaming
-- **Sits quietly or hides** while the microphone or camera is in use — choose her call behaviour in the menu
-- **Waits in a notch** at the top of the screen while a fullscreen app is showing: a miniature Kiko sits fully inside the black island, pads and sprints from side to side, peeks over the edge, waves, nibbles snacks, hides in games of hide-and-seek, naps, dances to music and leans toward your cursor, with her speech bubbles and music notes tucked inside the notch too. Click the island and it unfolds into a bigger card with Kiko, her live stats (energy, joy, hunger, bamboo stash, today's steps and snacks) and Apple/Bamboo buttons to feed her right there; click again to fold it away. Alerts and reminders unfold from the island so nothing is missed; during calls she hushes, tucks away or ignores them with the same setting as the full pet (toggle in Settings)
-- **Kiko's day**: a stats card with steps, window visits, naps, snacks, pets, games, dances, calls, laser catches and time spent together, plus all-time totals
-- **Click** for a reaction, **double-click** to make her hop, **drag** to pick her up (she falls when you let go)
-- **Menu 🍃**: feed bamboo (the stalk grows taller!), give an apple, climb, nap, wave, dance, come here, Kiko's day, games, laser toy, red panda facts, help real red pandas, size, wander on/off, music, call and notch settings
-
-## Privacy
-
-Kiko never records audio or video. Music, microphone and camera use is detected with macOS's public "in use" flags, which need no permissions and can't see or hear any content. On macOS 13, she checks whether the default audio device is running; macOS 14.2 and later also tell her which app is using it.
-
-## Agent alerts (Claude Code, Codex, anything)
-
-Kiko reads `~/.kiko/inbox`. Any line written there makes her run to your cursor with the message. If a fullscreen app is showing, the message unfolds from her notch at the top of the screen instead:
+Connect in Settings does this for you. Anything else can tell Kiko something by writing a line to `~/.kiko/inbox`:
 
 ```
 echo "done|tests passed 🎋" >> ~/.kiko/inbox
-echo "needs|Claude needs your OK" >> ~/.kiko/inbox
+echo "needs|deploy needs your OK" >> ~/.kiko/inbox
 ```
 
-**Claude Code:** menu 🍃 → Agent alerts → Copy Claude Code hooks, then paste into `~/.claude/settings.json`.
-**Codex:** add to `~/.codex/config.toml`: `notify = ["sh", "-c", "echo 'done|Codex is done 🎋' >> ~/.kiko/inbox"]`
+## Privacy
+
+Kiko never records audio or video and sends nothing anywhere. Music is read from macOS's Now Playing information. Agent hooks only save the agent's own report into `~/.kiko/events` on your Mac. Notification text is read through Accessibility and kept in memory only. Summaries run on your Mac. The only network requests are the weather, for the city you choose.
 
 ## Files
 
-- `Sources/Kiko/App/`: startup, the menu bar menu (`AppDelegate.swift`) and every saved setting (`Preferences.swift`)
-- `Sources/Kiko/Pet/`: her brain (`Pet.swift`), drawing and click-through (`PetView.swift`), the display-synced animation loop, sprites loader, food, bamboo, little moments, facts
-- `Sources/Kiko/Games/`: laser pointer, butterfly, falling leaves, tug of war
-- `Sources/Kiko/Features/`: the fullscreen notch, agent alerts, weather, reminders, battery, music/mic/camera detection
-- `Sources/Kiko/UI/`: Kiko Home (with the Today tab), Settings, the welcome guide, the menu status card, and `Theme.swift` (all colours, light and dark)
-- `Sources/Kiko/Sprites/`: every sprite, grouped by action (Idle, Moving, Hanging, Play, Moods, Food, Props, Festive), plus `sprites.json` (their real sizes). Code asks for sprites by name only, so moving one between folders is safe.
+- `Sources/Kiko/App/`: startup, the menu bar menu and every setting
+- `Sources/Kiko/Pet/`: her brain, drawing, animation loop, sprites, food and bamboo
+- `Sources/Kiko/Features/`: notch, Now Playing, calendar, agents, notifications, summaries, sounds, shortcuts, weather
+- `Sources/Kiko/UI/`: Settings, Kiko Home, the welcome guide, theme
+- `Sources/Kiko/Sprites/`: all art and sounds
+- `HANDOFF.md`: a detailed log of how everything works and why
 
-## Licence
+## Licence and credits
 
-Kiko is free software under the **GNU General Public License v3.0** (see `LICENSE`).
-Its notch features adapt code from [boring.notch](https://github.com/TheBoredTeam/boring.notch) and
-[DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (both GPL-3.0), and bundle
-MediaRemoteAdapter (BSD 3-Clause). Credits and notices are in `THIRD_PARTY_NOTICES`.
+Kiko is free software under the **GNU GPL v3** (see `LICENSE`). The notch draws on [boring.notch](https://github.com/TheBoredTeam/boring.notch) and [DynamicNotch](https://github.com/jackson-storm/DynamicNotch), and Now Playing uses [MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter); see `THIRD_PARTY_NOTICES`. Kiko's sounds were made with ElevenLabs and her art with Nano Banana.

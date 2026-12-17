@@ -8,6 +8,8 @@ swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
 
 APP="Kiko.app"
+VERSION="$(cat VERSION 2>/dev/null || echo 1.0.0)"
+BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 rm -rf "$APP" build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/Kiko.iconset
 cp "$BIN/Kiko" "$APP/Contents/MacOS/Kiko"
@@ -37,23 +39,24 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Kiko</string>
   <key>CFBundleIconFile</key><string>Kiko</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCalendarsUsageDescription</key><string>Kiko shows your next event in the notch and reminds you before it starts.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Kiko shows your next event in the notch and reminds you before it starts.</string>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Kiko says hello when your AirPods or other Bluetooth devices connect.</string>
+  <key>NSHumanReadableCopyright</key><string>Kiko $VERSION · GPL-3.0 · Made in Nepal 🎋</string>
   <key>NSAppleEventsUsageDescription</key><string>Kiko controls Music and Spotify from the notch.</string>
 </dict></plist>
 PLIST
 
 # Sign with a fixed identity rule, so macOS treats every rebuild as the same app and
-# keeps the permissions you granted (Input Monitoring, Calendars, Bluetooth).
+# keeps the permissions you granted (Accessibility, Calendars, Bluetooth).
 codesign --force -s - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework" >/dev/null 2>&1 || true
 codesign --force -s - --identifier np.shreejan.kiko \
   -r='designated => identifier "np.shreejan.kiko"' "$APP" >/dev/null 2>&1 \
   || codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 rm -rf build
-echo "✓ done: $(pwd)/$APP  (drag it into Applications if you like)"
+echo "✓ done: $(pwd)/$APP  (Kiko $VERSION, build $BUILD)"
