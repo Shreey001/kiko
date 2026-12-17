@@ -91,19 +91,65 @@ final class NowPlaying {
 
     deinit { stop() }
 
+    // MARK: diagnostics (~/.kiko/nowplaying.log)
+
+    private static let logURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".kiko/nowplaying.log")
+    private var loggedUpdates = 0
+    private var loggedBadLines = 0
+
+    static func log(_ line: String) {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let text = "[\(stamp)] \(line)\n"
+        try? FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let h = try? FileHandle(forWritingTo: logURL) {
+            h.seekToEndOfFile()
+            h.write(text.data(using: .utf8) ?? Data())
+            try? h.close()
+        } else {
+            try? text.data(using: .utf8)?.write(to: logURL)
+        }
+    }
+
+    /// One line for the test lab: is the helper running, and what did it last report?
+    var statusLine: String {
+        if !available { return "Now Playing helper isn't running (see ~/.kiko/nowplaying.log)" }
+        if !track.hasSong { return "Now Playing helper is running, but nothing is playing" }
+        return "\(track.playing ? "▶︎" : "⏸") \(track.title) — \(track.artist) [\(track.bundleID)]"
+    }
+
     func start() {
-        guard process == nil,
-              let script = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl"),
-              let frameworks = Bundle.main.privateFrameworksPath else { return }
+        guard process == nil else { return }
+        try? FileManager.default.removeItem(at: Self.logURL)
+        Self.log("starting; macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        guard let script = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl") else {
+            Self.log("mediaremote-adapter.pl not found in \(Bundle.main.bundlePath)"); return
+        }
+        guard let frameworks = Bundle.main.privateFrameworksPath else {
+            Self.log("no Frameworks folder in \(Bundle.main.bundlePath)"); return
+        }
         let framework = frameworks + "/MediaRemoteAdapter.framework"
-        guard FileManager.default.fileExists(atPath: framework) else { return }
+        guard FileManager.default.fileExists(atPath: framework) else {
+            Self.log("framework missing at \(framework)"); return
+        }
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         p.arguments = [script.path, framework, "stream"]
         let handler = JSONLinesReader()
         p.standardOutput = handler.pipe
-        p.standardError = FileHandle.nullDevice
+        let errPipe = Pipe()
+        p.standardError = errPipe
+        errPipe.fileHandleForReading.readabilityHandler = { h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            NowPlaying.log("helper error: " + (String(data: d, encoding: .utf8) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        p.terminationHandler = { proc in
+            NowPlaying.log("helper exited with status \(proc.terminationStatus)")
+            DispatchQueue.main.async { [weak self] in self?.available = false; self?.process = nil }
+        }
+        Self.log("launching: /usr/bin/perl \(script.path) \(framework) stream")
         do {
             try p.run()
         } catch {
@@ -113,6 +159,11 @@ final class NowPlaying {
         process = p
         reader = handler
         available = true
+        handler.onBadLine = { [weak self] line in
+            guard let self = self, self.loggedBadLines < 5 else { return }
+            self.loggedBadLines += 1
+            NowPlaying.log("couldn't read line: " + String(line.prefix(300)))
+        }
         handler.start(NowPlayingUpdate.self) { [weak self] update in self?.apply(update) }
     }
 
@@ -151,6 +202,10 @@ final class NowPlaying {
         if let s = p.timestamp, let d = ISO8601DateFormatter().date(from: s) { t.updatedAt = d } else { t.updatedAt = Date() }
         let changed = t != track
         track = t
+        if loggedUpdates < 8 {
+            loggedUpdates += 1
+            Self.log("update: playing=\(t.playing) title=\"\(t.title)\" artist=\"\(t.artist)\" app=\(t.bundleID) diff=\(diff)")
+        }
         if changed { onChange?(t) }
     }
 }
@@ -179,6 +234,7 @@ private struct NowPlayingPayload: Codable {
 final class JSONLinesReader {
     let pipe = Pipe()
     private var buffer = Data()
+    var onBadLine: ((String) -> Void)?
 
     func start<T: Decodable>(_ type: T.Type, onLine: @escaping (T) -> Void) {
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -193,7 +249,12 @@ final class JSONLinesReader {
         while let nl = buffer.firstIndex(of: 0x0A) {
             let line = buffer[buffer.startIndex..<nl]
             buffer.removeSubrange(buffer.startIndex...nl)
-            guard !line.isEmpty, let obj = try? JSONDecoder().decode(T.self, from: Data(line)) else { continue }
+            guard !line.isEmpty else { continue }
+            guard let obj = try? JSONDecoder().decode(T.self, from: Data(line)) else {
+                let text = String(data: Data(line), encoding: .utf8) ?? ""
+                DispatchQueue.main.async { [weak self] in self?.onBadLine?(text) }
+                continue
+            }
             DispatchQueue.main.async { onLine(obj) }
         }
     }

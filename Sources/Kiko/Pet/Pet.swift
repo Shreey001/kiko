@@ -1759,6 +1759,11 @@ final class Pet {
         case "typing.demo":
             testTypingDemo()
             return
+        case "notch.nowplaying":
+            if mode == .hidden { show() }
+            wake()
+            act("turn_front", say: nowPlaying.statusLine, for: 8) { [weak self] in self?.idle() }
+            return
         case "notch.show":
             notch.show(on: mouseScreen)
             return

@@ -299,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                    ("A call starts", "call.on"), ("A call ends", "call.off")])
         section("LASER POINTER", [("Start the laser toy", "laser.start"), ("Stop the laser toy", "laser.stop")])
         section("BUTTERFLY", [("Release a butterfly", "butterfly.start"), ("Shoo the butterfly away", "butterfly.stop")])
-        section("FULLSCREEN NOTCH", [("Peek from the notch", "notch.show"), ("Fold the notch away", "notch.hide"),
+        section("FULLSCREEN NOTCH", [("Now Playing status", "notch.nowplaying"), ("Peek from the notch", "notch.show"), ("Fold the notch away", "notch.hide"),
                                      ("Hide and seek in the notch", "notch.seek"), ("Nibble a snack in the notch", "notch.snack"),
                                      ("Hop in the notch", "notch.hop"), ("Wake up in the notch", "notch.wake"),
                                      ("Show a message in the notch", "notch.message")])
