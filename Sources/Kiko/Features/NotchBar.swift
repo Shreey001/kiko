@@ -707,9 +707,11 @@ private final class NotchView: NSView {
             if let n = hardwareNotch { return n }
             return CGSize(width: 190, height: 0)        // no notch: tucked away until hovered
         }
-        var w: CGFloat = 236
+        var w: CGFloat = 256
         if let n = hardwareNotch { w = max(w, n.width + Self.earWidth * 2) }
-        return CGSize(width: w + 10 * smooth(wake), height: 42 + 5 * smooth(wake))
+        // Without a camera notch (e.g. MacBook Air M1) the island is a touch taller so a bigger Kiko fits.
+        let h: CGFloat = hardwareNotch == nil ? 47 : 42
+        return CGSize(width: w + 10 * smooth(wake), height: h + 5 * smooth(wake))
     }
 
     /// A damped spring, stepped in small slices so it stays stable at any frame rate.
@@ -1476,8 +1478,9 @@ private final class NotchView: NSView {
         } else {
             h = 32
         }
-        // Beside a camera notch she has the full island height to herself, so she can be bigger.
-        let big: CGFloat = hardwareNotch != nil ? 1.3 : 1
+        // Bigger so she's easy to notice: beside a camera notch she has the full height of the
+        // ears; without a notch the island is a little taller for her.
+        let big: CGFloat = hardwareNotch != nil ? 1.3 : 1.25
         h *= big
         let w = h * sprite.units.width / sprite.units.height
         var centerX = island.midX - 18 + wander + lean * 8

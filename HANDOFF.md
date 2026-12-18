@@ -239,3 +239,4 @@ Finishing the guide opens Kiko Home, then `Pet.entrance(from:)` puts Kiko on top
 ## Bigger mini Kiko in the notch (18 Dec)
 
 She was drawn at 32 pt around the island's centre, i.e. mostly behind the camera cutout, so only her lower part showed. With a hardware notch: the idle island is notch width + 2 × 72 pt "ears" (same height), mini Kiko is 1.3× (~42 pt) and lives in the ears. Her wander (−62…62) is spread across the whole island, resting spots are in the ears (|wander| 52–62), crossing to the other ear means walking behind the notch. Music spot = right ear; peeks and dashes land in the ears; reset starts her in the right ear. Macs without a notch keep the old layout.
+- No-notch Macs (the user's MacBook Air M1): idle island 256 × 47 (+5 on wake), mini Kiko 1.25× (~40 pt). Released as 1.0.2.

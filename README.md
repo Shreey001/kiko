@@ -8,7 +8,7 @@ Made in Nepal, for the red pandas of Nepal. Fewer than 10,000 are left in the wi
 
 ## Install
 
-1. Download **Kiko-1.0.1.dmg** from [Releases](../../releases).
+1. Download **Kiko-1.0.2.dmg** from [Releases](../../releases).
 2. Open it and drag **Kiko** into **Applications**.
 3. Open Kiko from Applications. The first time, macOS says it can't check the app, because Kiko isn't signed with a paid Apple developer account. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 

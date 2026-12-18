@@ -2,6 +2,11 @@
 
 All notable changes to Kiko. Versions follow `VERSION`; each one is published as a GitHub release with a `.dmg`.
 
+## 1.0.2 — 18 December 2026
+
+### Changed
+- **Bigger Kiko in the notch.** On Macs without a camera notch (like the MacBook Air M1) she's 25% bigger, with the island only 5 points taller. On Macs with a notch she's 30% bigger and lives in the visible strips either side of the camera, instead of mostly hidden behind it, now and then walking behind the notch to the other side.
+
 ## 1.0.1 — 18 December 2026
 
 ### New
