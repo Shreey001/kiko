@@ -329,6 +329,11 @@ final class Pet {
     private var newsBusyUntil: Double = 0
     private var wasAway = false
     private var nextSnoreAt: Double = 0
+    // Cursor resting near her: she pads over to see what it is.
+    private var cursorLastPos = CGPoint.zero
+    private var cursorStillSince: Double = 0
+    private var lastCursorVisit: Double = -999
+    private var cursorVisitedPos = CGPoint(x: -1, y: -1)
     private var sleptAt: Date?
     private var lastHealAt: CFTimeInterval = 0
 
@@ -2722,6 +2727,31 @@ final class Pet {
                         triggerSquash(-0.015)
                     }
                 }
+                // The cursor resting a little way off on her level: she walks over to it.
+                if hypot(mouseLoc.x - cursorLastPos.x, mouseLoc.y - cursorLastPos.y) > 3 {
+                    cursorLastPos = mouseLoc
+                    cursorStillSince = clock
+                }
+                let level = mouseLoc.y > ledge.y - unit * 0.4 && mouseLoc.y < ledge.y + unit * 2.2
+                // Only a cursor that has just come to rest (not one parked while you type), once per spot.
+                if level, abs(dx) > unit * 1.3, abs(dx) < unit * 6,
+                   clock - cursorStillSince > 0.7, clock - cursorStillSince < 4,
+                   cursorLastPos != cursorVisitedPos, clock - lastCursorVisit > 20, clock - idleEnteredAt > 1.2,
+                   NSEvent.pressedMouseButtons == 0, !meeting, !tooTired {
+                    lastCursorVisit = clock
+                    cursorVisitedPos = cursorLastPos
+                    let stopX = mouseLoc.x - (dx > 0 ? 1 : -1) * unit * 0.7
+                    if stopX > ledge.minX, stopX < ledge.maxX {
+                        walk(to: stopX) { [weak self] in
+                            guard let self = self else { return }
+                            self.facingLeft = NSEvent.mouseLocation.x < self.foot.x
+                            self.act(Bool.random() ? "habit_look" : "desk_wave",
+                                     say: KikoMovement.chatter(["hm? what's this?", "*sniff sniff*", "hi there!", "ooh, a pointer!"].randomElement()!),
+                                     for: 1.6) { self.idle() }
+                        }
+                        break
+                    }
+                }
                 let peerDown = ledge.window != nil && mouseLoc.y < ledge.y - 8 && mouseLoc.y > ledge.y - unit * 1.8 && abs(dx) < unit * 1.2
                 if peerDown != wasPeeringDown {
                     wasPeeringDown = peerDown
@@ -3417,6 +3447,24 @@ final class Pet {
         flushNews()
         weather.refreshIfNeeded()
         if quiet || meetingHidden || mode == .hidden { return }
+
+        // The ground moved (Dock shown or hidden, display changes): hop up onto it or drop down.
+        if ledge.window == nil, mode == .idle || mode == .walk {
+            let g = ground
+            if abs(g.y - foot.y) > 2 { bamboo.layout(area: area, unit: unit, growth: stats.bamboo) }   // her stalk moves too
+            if g.y > foot.y + 2 {
+                ledge = g
+                let x = min(max(foot.x, g.minX), g.maxX)
+                hop(to: CGPoint(x: x, y: g.y), landing: g) { [weak self] in
+                    self?.act("desk_wave", say: KikoMovement.chatter("hop! up on the Dock"), for: 1.4) { self?.idle() }
+                }
+            } else if g.y < foot.y - 2 {
+                ledge = g
+                fall(say: nil)
+            } else if abs(ledge.y - g.y) > 0.5 || abs(ledge.maxX - g.maxX) > 0.5 {
+                ledge = g
+            }
+        }
 
         // charging and battery
         let p = PowerState.read()

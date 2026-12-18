@@ -241,3 +241,8 @@ Finishing the guide opens Kiko Home, then `Pet.entrance(from:)` puts Kiko on top
 She was drawn at 32 pt around the island's centre, i.e. mostly behind the camera cutout, so only her lower part showed. With a hardware notch: the idle island is notch width + 2 × 72 pt "ears" (same height), mini Kiko is 1.3× (~42 pt) and lives in the ears. Her wander (−62…62) is spread across the whole island, resting spots are in the ears (|wander| 52–62), crossing to the other ear means walking behind the notch. Music spot = right ear; peeks and dashes land in the ears; reset starts her in the right ear. Macs without a notch keep the old layout.
 - No-notch Macs (the user's MacBook Air M1): idle island 256 × 47 (+5 on wake), mini Kiko 1.25× (~40 pt). Released as 1.0.2.
 - Fix: notch vanished when switching between full-screen apps. Leaving "quiet" now needs no full-screen window for 0.9 s (`fullscreenGoneAt`), Space changes while quiet re-run `syncNotch()`, and `NotchBar.show` re-fronts an already-visible panel that a Space switch ordered out.
+
+## Cursor visits; Dock awareness (18 Dec)
+
+- Idle on any ledge: when the cursor comes to rest (0.7–4 s still) 1.3–6 units away on her level, she walks/trots over, stops just short, faces it and looks/waves ("hm? what's this?"). Once per resting spot, at most every 20 s, not while tired.
+- `slowChecks`: if the ground (visibleFrame bottom) moved while she's on the ground (Dock shown/hidden, display change) she hops up onto it or drops down, and the bamboo stalk is re-laid out. Works for an always-visible Dock; an auto-hiding Dock doesn't change visibleFrame, so she stays at the bottom.
