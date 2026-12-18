@@ -570,8 +570,8 @@ private final class NotchView: NSView {
         tucked = 0
         tuckTarget = 0
         lean = 0
-        wander = 0
-        wanderTarget = 0
+        wander = hardwareNotch != nil ? 57 : 0        // start in the right ear, not hidden behind the notch
+        wanderTarget = wander
         wanderVelocity = 0
         stridePhase = 0
         facing = 1
@@ -708,7 +708,7 @@ private final class NotchView: NSView {
             return CGSize(width: 190, height: 0)        // no notch: tucked away until hovered
         }
         var w: CGFloat = 236
-        if let n = hardwareNotch { w = max(w, n.width + 64) }
+        if let n = hardwareNotch { w = max(w, n.width + Self.earWidth * 2) }
         return CGSize(width: w + 10 * smooth(wake), height: 42 + 5 * smooth(wake))
     }
 
@@ -1047,7 +1047,8 @@ private final class NotchView: NSView {
         } else if music {
             cancelActivity()
             tuckTarget = 0
-            wander += (0 - wander) * min(1, CGFloat(dt) * 3)   // drift to center, clear of transport buttons
+            let spot: CGFloat = hardwareNotch != nil ? 57 : 0   // right ear beside the notch, or the centre
+            wander += (spot - wander) * min(1, CGFloat(dt) * 3)
         } else {
             if activity != .idle, time >= activityUntil { finishActivity() }
             // While she is hiding, coming close always counts as finding her,
@@ -1096,8 +1097,19 @@ private final class NotchView: NSView {
         if abs(wanderVelocity) > 1.5 { facing = wanderVelocity > 0 ? 1 : -1 }
     }
 
+    /// Width of the visible "ears" either side of the camera notch, where mini Kiko lives.
+    private static let earWidth: CGFloat = 72
+    /// With a camera notch, her resting spots are in the ears (the middle is hidden behind the
+    /// cutout, so she only passes through it, as if walking behind the notch).
+    private var restRange: ClosedRange<CGFloat> { hardwareNotch != nil ? 52...62 : 25...62 }
+
     private func nextWanderTarget() -> CGFloat {
         let limit: CGFloat = 62
+        if hardwareNotch != nil {
+            // Mostly shuffle about in the same ear; now and then cross behind the notch to the other one.
+            let side: CGFloat = (Double.random(in: 0..<1) < 0.35) == (wander >= 0) ? -1 : 1
+            return side * CGFloat.random(in: restRange)
+        }
         var target = CGFloat.random(in: -limit...limit)
         if abs(target - wander) < 25 {
             let away: CGFloat = wander >= 0 ? -1 : 1
@@ -1169,7 +1181,7 @@ private final class NotchView: NSView {
         wanderVelocity = 0
         // Dash to the far side of the notch so she crosses it.
         let side: CGFloat = wander >= 0 ? -1 : 1
-        wanderTarget = side * CGFloat.random(in: 45...62)
+        wanderTarget = side * CGFloat.random(in: hardwareNotch != nil ? 54...62 : 45...62)
         facing = wanderTarget >= wander ? 1 : -1
     }
 
@@ -1179,7 +1191,7 @@ private final class NotchView: NSView {
         tuckTarget = 0
         peekStartedAt = time
         // Pop up from a random spot along the floor.
-        wander = CGFloat.random(in: -40...40)
+        wander = hardwareNotch != nil ? (Bool.random() ? 1 : -1) * CGFloat.random(in: restRange) : CGFloat.random(in: -40...40)
         say("👀", for: 1.4)
     }
 
@@ -1444,7 +1456,7 @@ private final class NotchView: NSView {
         let sprite = currentSprite()
         // Scaled down with the island: a 32pt Kiko still has a visible face,
         // paws and tail, while leaving headroom for a bubble inside the notch.
-        let h: CGFloat
+        var h: CGFloat
         if sprite === curl {
             // Gentle breathing while she naps.
             h = 27 + CGFloat(sin(time * 1.6)) * 0.5
@@ -1464,8 +1476,16 @@ private final class NotchView: NSView {
         } else {
             h = 32
         }
+        // Beside a camera notch she has the full island height to herself, so she can be bigger.
+        let big: CGFloat = hardwareNotch != nil ? 1.3 : 1
+        h *= big
         let w = h * sprite.units.width / sprite.units.height
-        let centerX = island.midX - 18 + wander + lean * 8
+        var centerX = island.midX - 18 + wander + lean * 8
+        if hardwareNotch != nil {
+            // Spread her wander across the whole island: the ears either side of the notch.
+            let half = island.width / 2 - 6
+            centerX = island.midX + (wander / 62) * max(0, half - w / 2) + lean * 8
+        }
         var y = island.minY
 
         // A tiny bounce while dancing, running or waving keeps her lively.
