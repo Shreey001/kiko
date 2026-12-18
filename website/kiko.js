@@ -253,19 +253,8 @@
   const setClock = () => { clockEl.textContent = new Date().toLocaleTimeString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   setClock(); setInterval(setClock, 20000);
 
-  // ---- Kiko on the lid: peeks, ducks, waves -------------------------------------
-  const lid = $("#lidKiko"), lidImg = $("#lidImg");
-  const lidPose = (pose, cls) => { lidImg.src = `/assets/lid_${pose}.webp`; lid.className = "lid-kiko" + (cls ? " " + cls : ""); };
-  function lidWave(secs = 2.2) { lidPose("peek_3", "wave"); clearTimeout(lidWave.t); lidWave.t = setTimeout(() => lidPose("peek_2"), secs * 1000); }
-  if (!reduceMotion) {
-    setInterval(() => {
-      if (lid.classList.contains("wave")) return;
-      if (Math.random() < 0.5) { lidPose("peek_1", "ears"); setTimeout(() => lidPose("peek_2"), 1300); }
-      else lidWave(1.8);
-    }, 6500);
-  }
   $("#sayHi").addEventListener("click", () => {
-    userTouched = true; play("chirp", 0.6); lidWave(2.6);
+    userTouched = true; play("chirp", 0.6);
     say("hi there! 🎋", 2.2); setMode("act", { anim: A.wave, secs: 2.4, rate: 3, then: idle });
   });
 
@@ -295,7 +284,6 @@
       play("alert", 0.5);
       say("Claude Code · kiko: made mini Kiko 25% bigger in the notch!", 5);
       setMode("act", { anim: A.wave, secs: 3, rate: 3, then: idle });
-      lidWave(2);
     });
     running = false;
   }
