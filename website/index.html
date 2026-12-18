@@ -3,140 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kiko, a red panda who lives on your Mac</title>
+<title>Kiko, a cozy red panda for your Mac</title>
 <meta name="description" content="Kiko is a free, open-source red panda for your Mac. She wanders your screen, naps, dances to your songs, lives in your notch and tells you when Claude Code is done.">
-<meta property="og:title" content="Kiko, a red panda who lives on your Mac">
+<meta property="og:title" content="Kiko, a cozy red panda for your Mac">
 <meta property="og:description" content="Free and open source. She wanders, naps, dances to your songs, lives in your notch, and keeps you posted.">
 <meta property="og:image" content="/assets/og.png">
-<meta name="theme-color" content="#1E3A2C">
+<meta name="theme-color" content="#FFF6EE">
 <link rel="icon" href="/assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
-<header class="nav">
-  <a class="brand" href="/" aria-label="Kiko home"><img src="/assets/icon.png" alt="" width="34" height="34"> Kiko</a>
-  <nav aria-label="Main">
-    <a href="#life">Her life</a>
-    <a href="#posted">Keeps you posted</a>
-    <a href="#install">Install</a>
-    <a href="https://github.com/Shreey001/kiko">GitHub</a>
-  </nav>
-  <a class="btn btn-small" href="/download/Kiko-1.0.2.dmg" download>Download</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.9-4.2zM13.9 5.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.4-.6 3.1-1.5z"/></symbol>
+</svg>
+
+<header class="nav-wrap">
+  <div class="nav">
+    <a class="brand" href="/" aria-label="Kiko home"><img src="/assets/icon.png" alt="" width="36" height="36"> Kiko</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#hear">Her sounds</a>
+      <a href="#changelog">Changelog</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Shreey001/kiko">GitHub</a>
+    </nav>
+    <a class="btn btn-small" href="/download/Kiko-1.0.2.dmg" download><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><use href="#apple"/></svg>Download</a>
+  </div>
 </header>
 
 <main>
 <section class="hero">
-  <div class="mac" id="mac">
-    <div class="screen" id="screen">
-      <div class="menubar" aria-hidden="true">
-        <span class="mb-left"><svg class="mb-apple" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.9-4.2zM13.9 5.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.4-.6 3.1-1.5z"/></svg><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span></span>
-        <span class="mb-right"><img src="/assets/menubar.png" alt="" class="mb-kiko"><span class="mb-clock" id="clock">Fri 9:41</span></span>
-      </div>
-      <div class="island" id="island" aria-hidden="true">
-        <div class="isl isl-music">
-          <span class="art"></span><span class="isl-time" id="songTime">1:24</span>
-          <img class="isl-kiko" id="islandKiko" alt="">
+  <h1>Your cozy little Mac companion.</h1>
+  <p class="lede">Meet Kiko, a red panda who wanders your screen, naps when you step away, dances to your songs, and runs over when Claude Code is done.</p>
+  <div class="cta-row">
+    <a class="btn" href="/download/Kiko-1.0.2.dmg" download><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#apple"/></svg>Download for macOS</a>
+    <button class="btn btn-soft" type="button" id="sayHi"><span aria-hidden="true">👋</span> Say hi to Kiko</button>
+  </div>
+  <p class="fine">Free and open source. Version 1.0.2, 52 MB, for macOS 13 or later on Apple silicon and Intel.</p>
+
+  <div class="laptop" id="laptop">
+    <div class="lid-kiko" id="lidKiko" aria-hidden="true"><img id="lidImg" src="/assets/lid_peek_2.webp" alt=""></div>
+    <div class="lid">
+      <div class="screen" id="screen">
+        <svg class="wallpaper" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#C9B3E6"/><stop offset=".38" stop-color="#F4B9B0"/><stop offset=".7" stop-color="#FFD6A8"/><stop offset="1" stop-color="#FFE8C9"/>
+            </linearGradient>
+            <radialGradient id="sunGlow"><stop offset="0" stop-color="#FFF3D6"/><stop offset=".35" stop-color="#FFE0A6" stop-opacity=".9"/><stop offset="1" stop-color="#FFD6A8" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="1600" height="1000" fill="url(#sky)"/>
+          <circle cx="1080" cy="520" r="260" fill="url(#sunGlow)"/>
+          <circle cx="1080" cy="520" r="74" fill="#FFF1D2"/>
+          <path d="M0 610 L160 470 L270 540 L420 380 L560 520 L700 440 L860 560 L1010 420 L1150 540 L1290 450 L1440 560 L1600 470 L1600 1000 L0 1000Z" fill="#B7A4D6"/>
+          <path d="M420 380 L388 420 L410 414 L428 432 L446 410 L458 420Z M1010 420 L982 456 L1002 450 L1018 466 L1034 448Z" fill="#F7EEF6"/>
+          <path d="M0 700 L180 600 L340 660 L520 560 L700 650 L900 580 L1080 670 L1260 600 L1440 680 L1600 620 L1600 1000 L0 1000Z" fill="#9A8BC7"/>
+          <path d="M0 790 L240 720 L520 780 L800 710 L1100 790 L1380 730 L1600 770 L1600 1000 L0 1000Z" fill="#7F86B9"/>
+          <g fill="#4E6A63">
+            <path d="M120 860 l38 -120 l38 120z M170 870 l30 -95 l30 95z M1380 850 l40 -130 l40 130z M1440 870 l30 -100 l30 100z M1320 880 l26 -84 l26 84z"/>
+          </g>
+          <path d="M0 860 C 300 820 520 900 800 870 C 1080 840 1300 900 1600 860 L1600 1000 L0 1000Z" fill="#5F7F68"/>
+          <path d="M0 930 C 380 900 700 960 1000 935 C 1260 915 1450 950 1600 935 L1600 1000 L0 1000Z" fill="#4D6B58"/>
+        </svg>
+
+        <div class="menubar" aria-hidden="true">
+          <span class="mb-left"><svg class="mb-apple" viewBox="0 0 24 24"><use href="#apple"/></svg><b>Terminal</b><span>Shell</span><span>Edit</span><span>View</span><span class="hide-s">Window</span><span class="hide-s">Help</span></span>
+          <span class="mb-right"><img src="/assets/menubar.png" alt="" class="mb-kiko"><span class="mb-clock" id="clock">Fri 9:41</span></span>
         </div>
-        <div class="isl isl-timer"><span class="ring"></span><span class="isl-time" id="focusTime">24:59</span><span class="isl-label">Focus</span></div>
-        <div class="isl isl-alert"><span class="isl-label">🎧 AirPods connected</span></div>
-      </div>
-      <svg class="hills" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 250 L120 150 L200 205 L330 70 L440 190 L520 140 L640 230 L760 95 L880 210 L960 150 L1080 225 L1200 160 L1200 420 L0 420Z" fill="#C9D6CC"/>
-        <path d="M330 70 L300 110 L318 104 L335 120 L352 100 L362 110Z M760 95 L735 128 L752 122 L768 136 L782 118Z" fill="#F3F6F1"/>
-        <path d="M0 320 L140 250 L260 300 L400 225 L540 300 L700 240 L860 310 L1000 255 L1200 300 L1200 420 L0 420Z" fill="#AFC3B4"/>
-        <path d="M0 380 L200 335 L420 372 L640 330 L900 378 L1200 340 L1200 420 L0 420Z" fill="#93AE99"/>
-      </svg>
-      <img class="decor decor-right" src="/assets/decor_corner_left.webp" alt="" aria-hidden="true">
-      <div class="wall-copy">
-        <h1>A little red panda who lives on your Mac.</h1>
-        <p class="lede">Kiko wanders along your screen and the tops of your windows, naps when you step away, dances to your songs, and runs over when Claude Code is done.</p>
-        <div class="cta-row">
-          <a class="btn" href="/download/Kiko-1.0.2.dmg" download>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.2 2.5-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.9-4.2zM13.9 5.2c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.4-.6 3.1-1.5z"/></svg>
-            Download for Mac
-          </a>
-          <a class="btn btn-ghost" href="https://github.com/Shreey001/kiko">See the code</a>
+        <div class="island" id="island" aria-hidden="true">
+          <span class="art"></span><span class="isl-time" id="songTime">1:24</span><img class="isl-kiko" id="islandKiko" alt="">
         </div>
-        <p class="fine">Free and open source. Version 1.0.2, for macOS 13 or later.</p>
-      </div>
-      <div class="stage" id="stage">
-        <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
-        <img class="kiko" id="kiko" alt="Kiko the red panda" draggable="false">
+
+        <div class="term-win" aria-label="Example: a Claude Code session finishing">
+          <div class="tw-bar"><i></i><i></i><i></i><span>✻ Make mini Kiko bigger</span></div>
+          <pre id="term"></pre>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
+          <img class="kiko" id="kiko" alt="Kiko the red panda" draggable="false">
+        </div>
+
+        <div class="dock" aria-hidden="true">
+          <span style="--c:#5AA9F0"></span><span style="--c:#F7C443"></span><span style="--c:#62C46E"></span><span style="--c:#9A7BE0"></span>
+          <span class="dk-term"></span><img src="/assets/icon.png" alt=""><i></i><span style="--c:#D9DDE3"></span>
+        </div>
       </div>
     </div>
-    <div class="mac-chin" aria-hidden="true"></div>
+    <div class="base"><i></i></div>
   </div>
 
   <div class="actions" role="group" aria-label="Ask Kiko to do something">
-    <span class="actions-label">Try her:</span>
-    <button data-do="trot">Walk</button>
-    <button data-do="dance">Dance</button>
-    <button data-do="nap">Nap</button>
-    <button data-do="snack">Snack</button>
-    <button data-do="peek">Peek</button>
-    <button data-do="wave">Wave</button>
+    <button data-do="trot"><img src="/assets/kiko/trot_2.webp" alt="">Walk</button>
+    <button data-do="dance"><img src="/assets/kiko/dm_headphones_1.webp" alt="">Dance</button>
+    <button data-do="nap"><img src="/assets/kiko/sw_3.webp" alt="">Nap</button>
+    <button data-do="snack"><img src="/assets/kiko/life_eat.webp" alt="">Snack</button>
+    <button data-do="peek"><img src="/assets/kiko/edgepeek_3.webp" alt="">Peek</button>
+    <button data-do="claude"><img src="/assets/kiko/wave_2.webp" alt="">Claude is done</button>
   </div>
 </section>
 
-<section class="life" id="life">
-  <div class="split">
-    <div>
-      <h2>She has a little life of her own.</h2>
-      <p>Kiko trots along the bottom of your screen, hops onto your windows and rides along when you move them. She sits on window edges swinging her legs, peeks in from the side, climbs her bamboo and slides back down.</p>
-      <p>Step away and she curls up for a nap, with tiny snores. Play a song and she dances, twelve different moves, in turns with everything else. Rest your pointer near her and she pads over to have a look.</p>
-    </div>
-    <figure class="pose-strip" aria-label="Some of Kiko's poses">
-      <img src="/assets/kiko/trot_2.webp" alt="Kiko trotting">
-      <img src="/assets/kiko/dm_headphones_1.webp" alt="Kiko dancing with headphones">
-      <img src="/assets/kiko/life_eat.webp" alt="Kiko eating bamboo">
-      <img src="/assets/kiko/sw_3.webp" alt="Kiko asleep">
-    </figure>
+<section class="features" id="features">
+  <div class="sec-head">
+    <h2>Little companion, big happiness.</h2>
+    <p>Kiko is more than a pet on your desktop. She knows what your Mac is up to and quietly makes the day a bit brighter.</p>
+  </div>
+  <div class="cards">
+    <article class="card card-wide">
+      <div class="notch-art" aria-hidden="true">
+        <div class="mini-island"><span class="art"></span><div><b>Lights in Kathmandu</b><small>Bamboo Radio</small></div><img id="bigIslandKiko" alt=""></div>
+      </div>
+      <div>
+        <h3>She lives in your notch</h3>
+        <p>In full-screen apps she tucks into an island at the top: your song with Kiko dancing beside it, focus timers, your next meeting, and heads-ups like AirPods connecting. No notch? She makes one.</p>
+      </div>
+    </article>
+    <article class="card">
+      <img class="card-icon" src="/assets/icon_alerts.webp" alt="" aria-hidden="true">
+      <h3>She keeps you posted</h3>
+      <p>One click connects Claude Code, Gemini CLI or Codex. When a session is done or needs your OK, she runs over and tells you what it did. WhatsApp, Mail and Slack too.</p>
+    </article>
+    <article class="card">
+      <img class="card-icon" src="/assets/icon_dance.webp" alt="" aria-hidden="true">
+      <h3>She knows your Mac</h3>
+      <p>She dances when a song plays, gets sleepy on low battery, naps when you step away and says good morning with the weather and your first meeting.</p>
+    </article>
+    <article class="card">
+      <img class="card-icon" src="/assets/icon_feed.webp" alt="" aria-hidden="true">
+      <h3>Feed and care for her</h3>
+      <p>Bamboo and apples keep her happy, her bamboo stalk grows as she eats, and Kiko Home shows how full, happy and rested she is.</p>
+    </article>
+    <article class="card">
+      <img class="card-icon" src="/assets/icon_window.webp" alt="" aria-hidden="true">
+      <h3>Never in your way</h3>
+      <p>Clicks go straight through her to what's underneath. She steps aside in full-screen apps, and ⌥⌘M silences her anywhere.</p>
+    </article>
   </div>
 </section>
 
-<section class="notch-sec">
-  <div class="split reverse">
-    <div class="big-island" aria-hidden="true">
-      <div class="bi-row"><span class="art"></span><div class="bi-song"><b>Lights in Kathmandu</b><span>Bamboo Radio</span></div><img id="bigIslandKiko" alt=""></div>
-      <div class="bi-bar"><i id="biProgress"></i></div>
-    </div>
-    <div>
-      <h2>Full screen? She moves into the notch.</h2>
-      <p>When you watch something or work full screen, Kiko tucks herself into a little island at the top. It shows the song you're playing with Kiko dancing beside it, your focus timer, your next meeting, and small heads-ups like your AirPods connecting or the battery running low.</p>
-      <p>No notch on your Mac? She makes one.</p>
-    </div>
+<section class="hear" id="hear">
+  <div class="sec-head">
+    <h2>Hear her.</h2>
+    <p>A chirp when she waves, a purr when you pet her, munching, and the odd tiny snore.</p>
   </div>
-</section>
-
-<section class="posted" id="posted">
-  <div class="posted-head">
-    <h2>She keeps you posted.</h2>
-    <p>Connect Claude Code, Gemini CLI or Codex with one click. When a session finishes or needs your OK, Kiko runs over and tells you what it did. She does the same for WhatsApp, Mail, Slack and anything else that shows a banner, and sums them up when a few pile up.</p>
-  </div>
-  <div class="posted-demo">
-    <div class="term" aria-label="Example: a Claude Code session finishing">
-      <div class="term-bar"><i></i><i></i><i></i><span>~/kiko</span></div>
-      <pre id="term"></pre>
-    </div>
-    <div class="tell" id="tell" aria-live="polite">
-      <img src="/assets/kiko/wave_2.webp" alt="" class="tell-kiko">
-      <p class="tell-bubble" id="tellBubble"></p>
-    </div>
-    <button class="replay" id="replay" type="button">Play it again</button>
-  </div>
-  <div class="keys">
-    <p><kbd>⌥</kbd><kbd>⌘</kbd><kbd>R</kbd> anywhere: she tells you what you missed.</p>
-    <p><kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd> anywhere: her sounds on or off.</p>
-    <p>Each morning when you start your Mac: the weather, your next event and anything waiting.</p>
-  </div>
-</section>
-
-<section class="hear">
-  <h2>Hear her.</h2>
   <div class="sounds" role="group" aria-label="Kiko's sounds">
     <button data-sound="chirp"><img src="/assets/kiko/wave_3.webp" alt="">Chirp</button>
     <button data-sound="purr"><img src="/assets/kiko/idle20_08.webp" alt="">Purr</button>
@@ -146,49 +159,87 @@
   </div>
 </section>
 
+<section class="changelog" id="changelog">
+  <div class="sec-head">
+    <h2>What's new</h2>
+    <p>Every version is on <a href="https://github.com/Shreey001/kiko/releases">GitHub</a>, with the full <a href="https://github.com/Shreey001/kiko/blob/main/CHANGELOG.md">changelog</a>.</p>
+  </div>
+  <ol class="timeline">
+    <li>
+      <div class="tl-ver"><b>1.0.2</b><span>18 Dec 2026</span></div>
+      <div class="tl-body"><p class="tags"><span class="tag new">New</span><span class="tag fix">Fixed</span></p>
+        <ul><li>A bigger Kiko in the notch, on Macs with and without one</li><li>She walks over to your pointer and walks above the Dock</li><li>Her voice now starts with her caption</li></ul></div>
+    </li>
+    <li>
+      <div class="tl-ver"><b>1.0.1</b><span>18 Dec 2026</span></div>
+      <div class="tl-body"><p class="tags"><span class="tag new">New</span><span class="tag fix">Fixed</span></p>
+        <ul><li>A first hello: she steps out of her picture in Kiko Home</li><li>The new welcome guide for everyone</li></ul></div>
+    </li>
+    <li>
+      <div class="tl-ver"><b>1.0</b><span>17 Dec 2026</span></div>
+      <div class="tl-body"><p class="tags"><span class="tag first">First release</span></p>
+        <ul><li>Walking, trotting, napping and 12 dance moves</li><li>The notch, agent alerts, notification summaries and her sounds</li></ul></div>
+    </li>
+  </ol>
+</section>
+
+<section class="install" id="install">
+  <div class="install-grid">
+    <div>
+      <h2>Get Kiko</h2>
+      <ol class="steps">
+        <li><b>Download</b> <a href="/download/Kiko-1.0.2.dmg" download>Kiko-1.0.2.dmg</a> (52 MB).</li>
+        <li><b>Open it</b> and drag Kiko into your Applications folder.</li>
+        <li><b>Open Kiko.</b> The first time, macOS says it can't check the app, because she isn't signed with a paid Apple developer account. Go to System Settings, then Privacy &amp; Security, and click <i>Open Anyway</i>. You only do this once.</li>
+      </ol>
+      <a class="btn" href="/download/Kiko-1.0.2.dmg" download><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><use href="#apple"/></svg>Download for macOS</a>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary>Does Kiko record or send anything?</summary>
+        <p>No. She never records audio or video and sends nothing anywhere. Music comes from macOS's Now Playing information, agent reports stay in a folder on your Mac, notification text is kept in memory only, and summaries run on your Mac. The only thing she fetches is the weather for the city you pick.</p>
+      </details>
+      <details>
+        <summary>Which Macs does she work on?</summary>
+        <p>Any Mac with macOS 13 Ventura or later, Apple silicon or Intel, with or without a notch.</p>
+      </details>
+      <details>
+        <summary>Is there a subscription?</summary>
+        <p>No. Kiko is free and open source under the GNU GPL, with no account and no ads.</p>
+      </details>
+      <details>
+        <summary>Will I get updates?</summary>
+        <p>Yes. New versions appear here and on GitHub; download the new one and drag it into Applications again.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
 <section class="nepal">
   <img src="/assets/scene_wave.webp" alt="Kiko waving" class="nepal-art">
   <div>
     <h2>Made in Nepal, for the red pandas of Nepal.</h2>
     <p>Red pandas live in the bamboo forests of the eastern Himalayas, and fewer than 10,000 are left in the wild. Kiko is free. If she makes you smile, think about helping the real ones.</p>
-    <a class="btn btn-ghost light" href="https://redpandanetwork.org">Support Red Panda Network</a>
-  </div>
-</section>
-
-<section class="install" id="install">
-  <h2>Get Kiko</h2>
-  <ol class="steps">
-    <li><b>Download</b> <a href="/download/Kiko-1.0.2.dmg" download>Kiko-1.0.2.dmg</a> (54 MB).</li>
-    <li><b>Open it</b> and drag Kiko into your Applications folder.</li>
-    <li><b>Open Kiko.</b> The first time, macOS says it can't check the app, because she isn't signed with a paid Apple developer account. Go to System Settings, then Privacy &amp; Security, and click <i>Open Anyway</i>. You only do this once.</li>
-  </ol>
-  <p class="fine">Look for her face in your menu bar afterwards; everything lives there. Older versions and the full changelog are on <a href="https://github.com/Shreey001/kiko/releases">GitHub</a>.</p>
-
-  <div class="faq">
-    <details>
-      <summary>Does Kiko record or send anything?</summary>
-      <p>No. She never records audio or video and sends nothing anywhere. Music comes from macOS's Now Playing information, agent reports stay in a folder on your Mac, notification text is kept in memory only, and summaries run on your Mac. The only thing she fetches is the weather for the city you pick.</p>
-    </details>
-    <details>
-      <summary>Which Macs does she work on?</summary>
-      <p>Any Mac with macOS 13 Ventura or later, Apple silicon or Intel, with or without a notch.</p>
-    </details>
-    <details>
-      <summary>Will she get in my way?</summary>
-      <p>She steps aside in full-screen apps, you can hide her for a while from her menu, and she never takes clicks meant for what's underneath her. Her sounds are one shortcut away from silent.</p>
-    </details>
-    <details>
-      <summary>Is it really free?</summary>
-      <p>Yes, and open source under the GNU GPL. The code is on GitHub.</p>
-    </details>
+    <a class="btn btn-soft" href="https://redpandanetwork.org">Support Red Panda Network</a>
   </div>
 </section>
 </main>
 
 <footer class="foot">
-  <img src="/assets/icon.png" alt="" width="40" height="40">
-  <p>Kiko is made by <a href="https://github.com/Shreey001">Shreejan Bhattarai</a> and released under the GNU GPL v3. Notch ideas from boring.notch and DynamicNotch. Sounds made with ElevenLabs.</p>
-  <p><a href="https://github.com/Shreey001/kiko">GitHub</a> <a href="https://github.com/Shreey001/kiko/blob/main/CHANGELOG.md">Changelog</a> <a href="https://github.com/Shreey001/kiko/releases">All versions</a></p>
+  <div class="foot-inner">
+    <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="48" height="48"> Kiko</a>
+    <p class="foot-tag">A little friend for your big ideas.</p>
+    <p class="foot-links"><a href="#features">Features</a><a href="#changelog">Changelog</a><a href="https://github.com/Shreey001/kiko">GitHub</a><a href="https://github.com/Shreey001/kiko/releases">All versions</a></p>
+    <p class="foot-small">Made by <a href="https://github.com/Shreey001">Shreejan Bhattarai</a>. Free software under the GNU GPL v3. Notch ideas from boring.notch and DynamicNotch; sounds made with ElevenLabs.</p>
+  </div>
+  <div class="foot-scene" aria-hidden="true">
+    <svg viewBox="0 0 1600 360" preserveAspectRatio="xMidYMax slice">
+      <path d="M0 200 L200 110 L330 170 L520 70 L700 180 L880 100 L1060 190 L1260 110 L1440 180 L1600 120 L1600 360 L0 360Z" fill="#F2C4B9"/>
+      <path d="M0 260 L260 190 L520 240 L800 180 L1100 250 L1380 200 L1600 240 L1600 360 L0 360Z" fill="#E3A7A6"/>
+      <path d="M0 320 C 400 280 800 340 1200 310 C 1400 295 1520 310 1600 305 L1600 360 L0 360Z" fill="#C98B95"/>
+    </svg>
+    <img src="/assets/kiko/sw_3.webp" alt="" class="foot-kiko">
+  </div>
 </footer>
 
 <script src="/kiko.js" defer></script>

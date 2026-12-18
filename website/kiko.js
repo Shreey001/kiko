@@ -36,8 +36,8 @@
   function measure() {
     const r = screen.getBoundingClientRect();
     W = r.width; H = r.height;
-    unit = Math.max(48, Math.min(150, W * 0.105));
-    groundY = H * 0.035;
+    unit = Math.max(40, Math.min(120, W * 0.085));
+    groundY = W * 0.066;                       // she walks just above the Dock
   }
 
   function draw() {
@@ -200,6 +200,7 @@
     snack: (b) => { say("munch munch 🎋", 3); play("munch", 0.6); setMode("act", { anim: A.eat, secs: 3.6, rate: 1.6, button: b, then: () => { say("yum!", 1.4); idle(); } }); },
     peek: (b) => peek(b),
     wave: (b) => { play("chirp", 0.5); say("hi! i'm Kiko 🎋", 2.2); setMode("act", { anim: A.wave, secs: 2.4, rate: 3, button: b, then: idle }); },
+    claude: () => runDemo(),
   };
   document.querySelectorAll(".actions button").forEach((b) => b.addEventListener("click", () => { userTouched = true; doers[b.dataset.do](b.dataset.do); }));
 
@@ -233,26 +234,18 @@
   });
 
   // ---- the notch island ---------------------------------------------------
-  const island = $("#island"), islKiko = $("#islandKiko"), songTime = $("#songTime"), focusTime = $("#focusTime");
-  const bigKiko = $("#bigIslandKiko"), biProgress = $("#biProgress");
-  const states = ["music", "timer", "music", "alert"];
-  let si = 0, song = 84, focus = 1499;
-  island.classList.add("music");
-  if (!reduceMotion) setInterval(() => {
-    island.classList.remove(states[si]); si = (si + 1) % states.length; island.classList.add(states[si]);
-  }, 5200);
+  const islKiko = $("#islandKiko"), songTime = $("#songTime"), bigKiko = $("#bigIslandKiko");
+  let song = 84;
   setInterval(() => {
-    song = (song + 1) % 214; focus = Math.max(0, focus - 1);
+    song = (song + 1) % 214;
     songTime.textContent = `${Math.floor(song / 60)}:${String(song % 60).padStart(2, "0")}`;
-    focusTime.textContent = `${Math.floor(focus / 60)}:${String(focus % 60).padStart(2, "0")}`;
-    biProgress.style.width = (song / 214 * 100) + "%";
   }, 1000);
   let islBeat = 0;
   setInterval(() => {
     islBeat++;
     const mv = A.moves[Math.floor(islBeat / 8) % A.moves.length];
     const f = `dm_${mv}_${(islBeat % 4) + 1}`;
-    islKiko.src = src(f); bigKiko.src = src(f);
+    islKiko.src = src(f); if (bigKiko) bigKiko.src = src(f);
   }, reduceMotion ? 1200 : 340);
 
   // Live clock in the menu bar.
@@ -260,8 +253,24 @@
   const setClock = () => { clockEl.textContent = new Date().toLocaleTimeString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); };
   setClock(); setInterval(setClock, 20000);
 
-  // ---- "she keeps you posted" demo ------------------------------------------
-  const term = $("#term"), tell = $("#tell"), tellBubble = $("#tellBubble");
+  // ---- Kiko on the lid: peeks, ducks, waves -------------------------------------
+  const lid = $("#lidKiko"), lidImg = $("#lidImg");
+  const lidPose = (pose, cls) => { lidImg.src = `/assets/lid_${pose}.webp`; lid.className = "lid-kiko" + (cls ? " " + cls : ""); };
+  function lidWave(secs = 2.2) { lidPose("peek_3", "wave"); clearTimeout(lidWave.t); lidWave.t = setTimeout(() => lidPose("peek_2"), secs * 1000); }
+  if (!reduceMotion) {
+    setInterval(() => {
+      if (lid.classList.contains("wave")) return;
+      if (Math.random() < 0.5) { lidPose("peek_1", "ears"); setTimeout(() => lidPose("peek_2"), 1300); }
+      else lidWave(1.8);
+    }, 6500);
+  }
+  $("#sayHi").addEventListener("click", () => {
+    userTouched = true; play("chirp", 0.6); lidWave(2.6);
+    say("hi there! 🎋", 2.2); setMode("act", { anim: A.wave, secs: 2.4, rate: 3, then: idle });
+  });
+
+  // ---- Claude Code finishes in the terminal; Kiko runs over ------------------------
+  const term = $("#term");
   const script = [
     ["you", "~/kiko $ claude"],
     ["", "> make mini Kiko bigger on Macs without a notch"],
@@ -272,22 +281,26 @@
   let running = false;
   async function runDemo() {
     if (running) return; running = true;
-    term.innerHTML = ""; tell.classList.remove("show");
+    term.innerHTML = "";
     const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
     for (const [cls, line] of script) {
       const span = document.createElement("span"); if (cls) span.className = cls; term.appendChild(span);
-      for (const ch of line) { span.textContent += ch; await wait(cls === "" ? 26 : 12); }
-      term.appendChild(document.createTextNode("\n")); await wait(420);
+      for (const ch of line) { span.textContent += ch; await wait(cls === "" ? 24 : 10); }
+      term.appendChild(document.createTextNode("\n")); await wait(380);
     }
-    await wait(500);
-    tellBubble.textContent = "Claude Code · kiko: made mini Kiko 25% bigger in the notch on Macs without one.";
-    tell.classList.add("show"); play("alert", 0.5);
-    await wait(4200);
-    tellBubble.textContent = "3 updates: Sam asked if dinner at 7 still works, your invoice was paid, and standup moved to 10.";
+    await wait(300);
+    // She runs over to the terminal and tells you what Claude did.
+    goTo(0.58, "run", () => {
+      K.face = -1;
+      play("alert", 0.5);
+      say("Claude Code · kiko: made mini Kiko 25% bigger in the notch!", 5);
+      setMode("act", { anim: A.wave, secs: 3, rate: 3, then: idle });
+      lidWave(2);
+    });
     running = false;
   }
-  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { runDemo(); o.disconnect(); } }, { threshold: 0.45 }).observe(term);
-  $("#replay").addEventListener("click", runDemo);
+  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { setTimeout(runDemo, 1800); o.disconnect(); } }, { threshold: 0.5 }).observe(screen);
+  if (!reduceMotion) setInterval(() => { if (K.mode === "idle") runDemo(); }, 42000);
 
   // ---- sounds section -------------------------------------------------------
   document.querySelectorAll("[data-sound]").forEach((b) => b.addEventListener("click", () => {
