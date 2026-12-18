@@ -152,7 +152,12 @@ final class NotchBar {
         let origin = NSPoint(x: (f.midX - NotchBar.panelSize.width / 2).rounded(),
                              y: f.maxY - NotchBar.panelSize.height)
         panel.setFrame(NSRect(origin: origin, size: NotchBar.panelSize), display: false)
-        guard !isVisible else { return }
+        guard !isVisible else {
+            // Already showing, but a Space switch (one full-screen app to another) can leave the
+            // panel ordered out or behind: bring it back without resetting anything.
+            if !panel.isVisible || !panel.isOnActiveSpace { panel.orderFrontRegardless() }
+            return
+        }
         isVisible = true
         NowPlaying.log("notch shown on \(screen.localizedName), collapsed=\(notchView.collapsedIdle)")
         notchView.setAmbient(music: music, meeting: meeting, behavior: callBehavior)

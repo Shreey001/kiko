@@ -4,6 +4,9 @@ All notable changes to Kiko. Versions follow `VERSION`; each one is published as
 
 ## 1.0.2 — 18 December 2026
 
+### Fixed
+- The notch no longer disappears when you switch from one full-screen app to another. It only goes away when you're back on the desktop.
+
 ### Changed
 - **Bigger Kiko in the notch.** On Macs without a camera notch (like the MacBook Air M1) she's 25% bigger, with the island only 5 points taller. On Macs with a notch she's 30% bigger and lives in the visible strips either side of the camera, instead of mostly hidden behind it, now and then walking behind the notch to the other side.
 

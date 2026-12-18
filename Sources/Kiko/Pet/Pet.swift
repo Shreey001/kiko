@@ -319,6 +319,9 @@ final class Pet {
     private var lastFrameWall = CACurrentMediaTime()
     /// When a full-screen window was first seen, so a desktop swipe's brief flicker doesn't hide her.
     private var fullscreenSeenAt: Double?
+    /// When the full-screen window went away, so swiping from one full-screen app to another
+    /// (a moment with no full-screen window) doesn't drop the notch.
+    private var fullscreenGoneAt: Double?
     private var spaceObserver: NSObjectProtocol?
     // Updates from agents and other apps
     let appWatcher = AppNotificationWatcher()
@@ -3471,9 +3474,15 @@ final class Pet {
         var fs = fullscreenShowing() && clock > quietOverrideUntil
         if fs {
             if fullscreenSeenAt == nil { fullscreenSeenAt = now }
+            fullscreenGoneAt = nil
             if !quiet, now - (fullscreenSeenAt ?? now) < 0.4 { fs = false }
         } else {
             fullscreenSeenAt = nil
+            if quiet {
+                if fullscreenGoneAt == nil { fullscreenGoneAt = now }
+                // Only back to the desktop once no full-screen app has been showing for a moment.
+                if now - (fullscreenGoneAt ?? now) < 0.9 { fs = true }
+            }
         }
         if fs && !quiet {
             quiet = true
@@ -3503,7 +3512,8 @@ final class Pet {
     /// After a desktop swipe: put her window back in front on the new desktop and restart her frame clock.
     private func reassertAfterSpaceChange() {
         checkFullscreen()
-        guard !quiet, !meetingHidden, mode != .hidden else { return }
+        if quiet { syncNotch(); return }          // another full-screen app: make sure the notch is up front
+        guard !meetingHidden, mode != .hidden else { return }
         if let wid = ledge.window, currentRect(of: wid) == nil { ledge = ground; foot.y = ledge.y }
         window.alphaValue = 1
         view.isHidden = false
