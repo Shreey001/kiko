@@ -265,3 +265,5 @@ Deploy: Vercel project `kiko`, root `website`, build `sh build.sh` (downloads th
 ## Website: Figma MacBook Pro 14 (Dec 18)
 - Hero laptop is now the "MacBook Pro 14 — Realistic Mockup (Community)" Figma frame (node 601:318), exported at 2x with the white page background and the display area cut out: `website/assets/macbook_frame.webp`. It sits over the live `.screen`, which is placed in the display hole (left 10.24%, top 2.45%, 79.52% x 85.5%).
 - The CSS lid/hinge/base were removed. Lid Kiko is clipped at the top of the display (bottom: 97.6%).
+- Swapped to the "laptop mockup (Community)" Figma file (node 3:3): exported, lavender page background and display (314,97 1920x1178 of 2548x1421) cut out. `.lid` sits at left 12.32%, top 6.82%, 75.35% x 82.9%.
+- Lid Kiko is now clipped at the lid's top edge (bottom: calc(100% - 3px), img translateY(13%)), so she rises from behind the laptop and her flat-cut body never shows over the black bezel.
