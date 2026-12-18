@@ -4,6 +4,10 @@ All notable changes to Kiko. Versions follow `VERSION`; each one is published as
 
 ## 1.0.2 — 18 December 2026
 
+### New
+- **She comes to see your cursor.** When you stop the pointer a little way from her, she walks over, stops just short and has a look.
+- **She follows the Dock.** Show the Dock (with auto-hide off) and she hops up to walk above it; hide it and she drops back down. Her bamboo moves with her.
+
 ### Fixed
 - The notch no longer disappears when you switch from one full-screen app to another. It only goes away when you're back on the desktop.
 
