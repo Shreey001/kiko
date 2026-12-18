@@ -261,3 +261,7 @@ Deploy: Vercel project `kiko`, root `website`, build `sh build.sh` (downloads th
 - Footer rebuilt from Shreejan's reference: vine divider, brand + "A little friend for your big ideas." + GitHub / Red Panda Network icons, Product / Red pandas / Community link columns, a painted valley (SVG mountains + art from `Art/no bg assets.png`) with `Art/sleep panda footer.png` asleep in the middle, fireflies and a butterfly, and a dark credit bar.
 - Slogan quote removed as asked. Pieces live in `website/assets/foot/`.
 - Follow-up: link columns and vines removed. The footer is now the "Little paws need big forests." slogan with Support Red Panda Network / Get Kiko for macOS buttons, a soft rule, centred Kiko brand + tagline, and a smaller sleeping-panda scene.
+
+## Website: Figma MacBook Pro 14 (Dec 18)
+- Hero laptop is now the "MacBook Pro 14 — Realistic Mockup (Community)" Figma frame (node 601:318), exported at 2x with the white page background and the display area cut out: `website/assets/macbook_frame.webp`. It sits over the live `.screen`, which is placed in the display hole (left 10.24%, top 2.45%, 79.52% x 85.5%).
+- The CSS lid/hinge/base were removed. Lid Kiko is clipped at the top of the display (bottom: 97.6%).
