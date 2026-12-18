@@ -73,6 +73,10 @@ Kiko never records audio or video and sends nothing anywhere. Music is read from
 - `Sources/Kiko/Sprites/`: all art and sounds
 - `HANDOFF.md`: a detailed log of how everything works and why
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
 ## Licence and credits
 
 Kiko is free software under the **GNU GPL v3** (see `LICENSE`). The notch draws on [boring.notch](https://github.com/TheBoredTeam/boring.notch) and [DynamicNotch](https://github.com/jackson-storm/DynamicNotch), and Now Playing uses [MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter); see `THIRD_PARTY_NOTICES`. Kiko's sounds were made with ElevenLabs and her art with Nano Banana.
