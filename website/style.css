@@ -73,34 +73,56 @@ p { max-width: 62ch; margin: 0 0 1em; }
 .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; margin: 2rem 0 0.9rem; }
 .fine { font-size: 0.92rem; color: var(--ink-soft); margin-inline: auto; }
 
-/* The MacBook */
-.laptop { position: relative; width: min(1120px, 100%); margin: clamp(8rem, 17vw, 14rem) auto 0; }
+/* The MacBook Pro 14 */
+.laptop { --bezel: clamp(7px, 1vw, 13px); position: relative; width: min(1100px, 100%); margin: clamp(8rem, 17vw, 14rem) auto 0; }
 .lid {
-  position: relative; background: #1B1B1D; border-radius: clamp(14px, 2vw, 24px) clamp(14px, 2vw, 24px) 0 0;
-  padding: clamp(8px, 1.1vw, 14px) clamp(8px, 1.1vw, 14px) clamp(10px, 1.4vw, 18px);
-  box-shadow: inset 0 0 0 2px #3a3a3e, 0 40px 80px -30px rgba(90, 40, 20, .45);
+  position: relative;
+  padding: var(--bezel) var(--bezel) calc(var(--bezel) * 2.3);
+  border-radius: clamp(14px, 2.1vw, 26px) clamp(14px, 2.1vw, 26px) clamp(6px, .8vw, 10px) clamp(6px, .8vw, 10px);
+  background: #0c0c0e;
+  /* aluminium rim around the glass, then a soft shadow on the page */
+  box-shadow:
+    0 0 0 1.5px #9b9ca1,
+    0 0 0 3px #d9dadd,
+    0 0 0 4px #8e8f94,
+    0 40px 80px -34px rgba(90, 40, 20, .5);
+}
+.lid::after { /* "MacBook Pro" on the chin */
+  content: "MacBook Pro"; position: absolute; left: 0; right: 0; bottom: calc(var(--bezel) * 0.45);
+  text-align: center; font: 500 clamp(6px, .75vw, 10px) -apple-system, "Helvetica Neue", sans-serif; letter-spacing: .02em; color: #6f7076;
 }
 .screen {
-  position: relative; overflow: hidden; aspect-ratio: 16 / 10;
-  border-radius: clamp(6px, 1vw, 10px); container-type: inline-size;
+  position: relative; overflow: hidden; aspect-ratio: 16 / 10.35;
+  border-radius: clamp(6px, 1.1vw, 12px) clamp(6px, 1.1vw, 12px) 2px 2px; container-type: inline-size;
   background: #F4B9B0;
 }
-.base {
-  position: relative; height: clamp(12px, 1.8vw, 22px); margin: 0 -7%;
-  background: linear-gradient(#E9E9EC 0%, #C9C9CE 55%, #A6A6AC 100%);
-  border-radius: 0 0 50% 50% / 0 0 100% 100%;
-  box-shadow: 0 24px 40px -18px rgba(90, 40, 20, .5);
+.screen::after { /* faint glass reflection */
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 8;
+  background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 32%);
 }
-.base i { position: absolute; left: 50%; top: 0; width: 14%; height: 42%; transform: translateX(-50%); background: linear-gradient(#bdbdc2, #d8d8dc); border-radius: 0 0 10px 10px; }
+.hinge {
+  height: clamp(4px, .55vw, 7px); margin: 0 2.5%;
+  background: linear-gradient(#2a2a2d, #4b4c50 60%, #77787d);
+  border-radius: 0 0 4px 4px;
+}
+.base {
+  position: relative; height: clamp(11px, 1.5vw, 19px); margin: 0 -6.5%;
+  background: linear-gradient(#f2f2f4 0%, #d6d7da 30%, #b9babe 70%, #8f9095 100%);
+  border-radius: 2px 2px 50% 50% / 2px 2px 100% 100%;
+  box-shadow: inset 0 1px 0 #fff, 0 22px 36px -16px rgba(90, 40, 20, .5);
+}
+.base i { /* finger notch at the front */
+  position: absolute; left: 50%; top: 0; width: 13%; height: 45%; transform: translateX(-50%);
+  background: linear-gradient(#a9aaae, #cfd0d3); border-radius: 0 0 12px 12px; box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
+}
 
-/* Kiko peeking over the lid */
+/* Kiko peeking over the lid. Clipped at the bezel, so while she climbs up nothing of her shows over the screen. */
 .lid-kiko {
-  position: absolute; left: 30%; bottom: calc(100% - clamp(22px, 3vw, 36px));
-  width: clamp(200px, 32%, 360px); transform: translateX(-50%); z-index: 6;
-  display: flex; justify-content: center; align-items: flex-end;
+  position: absolute; left: 30%; bottom: calc(100% - var(--bezel) - 1px);
+  width: clamp(200px, 32%, 360px); z-index: 6; overflow: hidden;
   pointer-events: none;
 }
-.lid-kiko img { width: 100%; height: auto; }
+.lid-kiko img { width: 100%; height: auto; display: block; transform: translateY(7.5%); }
 
 .wallpaper { position: absolute; inset: 0; width: 100%; height: 100%; }
 .menubar {
