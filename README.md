@@ -4,11 +4,13 @@
 
 A little red panda who lives on your Mac. She wanders along the bottom of your screen and the tops of your windows, naps when you're away and dances to your songs. She moves into the notch when you go full screen, and comes running with news from your coding agents and your apps.
 
+**Website:** [kiko-khaki.vercel.app](https://kiko-khaki.vercel.app)
+
 Made in Nepal, for the red pandas of Nepal. Fewer than 10,000 are left in the wild; Kiko's menu links to [Red Panda Network](https://redpandanetwork.org), who protect them.
 
 ## Install
 
-1. Download **Kiko-1.0.2.dmg** from [Releases](../../releases).
+1. Download Kiko from [the website](https://kiko-khaki.vercel.app) or [Releases](../../releases).
 2. Open it and drag **Kiko** into **Applications**.
 3. Open Kiko from Applications. The first time, macOS says it can't check the app, because Kiko isn't signed with a paid Apple developer account. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 
