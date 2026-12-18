@@ -246,3 +246,4 @@ She was drawn at 32 pt around the island's centre, i.e. mostly behind the camera
 
 - Idle on any ledge: when the cursor comes to rest (0.7–4 s still) 1.3–6 units away on her level, she walks/trots over, stops just short, faces it and looks/waves ("hm? what's this?"). Once per resting spot, at most every 20 s, not while tired.
 - `slowChecks`: if the ground (visibleFrame bottom) moved while she's on the ground (Dock shown/hidden, display change) she hops up onto it or drops down, and the bamboo stalk is re-laid out. Works for an always-visible Dock; an auto-hiding Dock doesn't change visibleFrame, so she stays at the bottom.
+- Fix: speech started while Kiko was still running over and the caption appeared later. `deliver(…, onShow:)` now calls back when the bubble (or notch message) actually appears, and `tell` speaks/squeaks from there.

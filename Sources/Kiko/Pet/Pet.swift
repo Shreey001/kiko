@@ -1222,11 +1222,13 @@ final class Pet {
     }
 
     /// Runs over to the cursor with a message. Used for agent events and reminders.
-    private func deliver(_ message: String, urgent: Bool, seconds: Double) {
+    /// `onShow` runs the moment the message actually appears (so speech matches the caption).
+    private func deliver(_ message: String, urgent: Bool, seconds: Double, onShow: (() -> Void)? = nil) {
         // In fullscreen the pet is hidden; the notch carries the message instead.
         if quiet && notchLounge {
             notch.show(on: screen)
             notch.post(message, seconds: seconds, urgent: urgent)
+            onShow?()
             return
         }
         if mode == .hidden { show() }
@@ -1236,6 +1238,7 @@ final class Pet {
             guard let self = self else { return }
             self.walk(to: NSEvent.mouseLocation.x, run: true) {
                 self.act(urgent ? "life_startled" : "desk_wave", say: message, for: seconds) { self.idle() }
+                onShow?()
             }
         }
     }
@@ -1325,8 +1328,10 @@ final class Pet {
     }
 
     private func tell(_ text: String, urgent: Bool, seconds: Double, spoken: Bool) {
-        deliver(Summarizer.clip(text, 150), urgent: urgent, seconds: seconds)
-        if spoken { KikoVoice.shared.say(text) } else { SoundBoard.shared.play(urgent ? .startled : .alert) }
+        // Speak (or squeak) when the caption appears, not while she's still running over.
+        deliver(Summarizer.clip(text, 150), urgent: urgent, seconds: seconds) {
+            if spoken { KikoVoice.shared.say(text) } else { SoundBoard.shared.play(urgent ? .startled : .alert) }
+        }
     }
 
     /// A quick line from Kiko where she is (desktop or notch), without walking over.

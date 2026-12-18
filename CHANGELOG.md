@@ -9,6 +9,7 @@ All notable changes to Kiko. Versions follow `VERSION`; each one is published as
 - **She follows the Dock.** Show the Dock (with auto-hide off) and she hops up to walk above it; hide it and she drops back down. Her bamboo moves with her.
 
 ### Fixed
+- Read aloud now starts when her caption appears, not while she's still running over to you.
 - The notch no longer disappears when you switch from one full-screen app to another. It only goes away when you're back on the desktop.
 
 ### Changed
