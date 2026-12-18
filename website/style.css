@@ -265,31 +265,23 @@ section:not(.hero) { padding-block: clamp(4.5rem, 9vw, 7.5rem); padding-inline: 
 
 /* Footer: vines, link columns, a painted valley with Kiko asleep, and a bottom bar */
 .foot { position: relative; overflow: hidden; background: linear-gradient(#FFF6EE 0%, #FCE3D8 45%, #F7D3C9 100%); }
-.foot-vines { display: flex; justify-content: center; gap: 0.6rem; padding: 3.5rem 1rem 0; opacity: .8; }
-.foot-vines img { width: clamp(150px, 20vw, 260px); }
-.foot-vines img:first-child { transform: scaleX(-1); }
-.foot-cols {
-  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 2rem; text-align: left;
-  padding: 2.5rem max(clamp(1.2rem, 4vw, 3rem), calc((100% - 1100px) / 2)) 1rem;
-  position: relative; z-index: 3;
+.foot-top { position: relative; z-index: 3; text-align: center; padding: clamp(3.5rem, 7vw, 6rem) 1.2rem 0; }
+.foot-slogan {
+  font: 700 clamp(2.3rem, 6.4vw, 5.2rem)/1.05 var(--display); letter-spacing: -0.01em; margin: 0 auto;
+  color: #B9502E; text-shadow: 0 2px 0 rgba(255, 255, 255, .6);
 }
-.foot-brand .brand { font-size: 2.2rem; }
-.foot-brand .brand img { border-radius: 13px; }
-.foot-brand p { color: var(--ink-soft); margin: 0.5rem 0 1rem; }
-.foot-social { display: flex; gap: 0.9rem; }
-.foot-social a { color: #8c6a5b; }
-.foot-social a:hover { color: var(--orange-deep); }
-.foot-col { display: flex; flex-direction: column; gap: 0.55rem; }
-.foot-col h4 { font: 600 1.15rem var(--display); margin: 0 0 0.35rem; color: var(--ink); }
-.foot-col a { color: #6d4c3b; text-decoration: none; font-weight: 600; }
-.foot-col a:hover { color: var(--orange-deep); text-decoration: underline; text-underline-offset: 3px; }
-
-.foot-scene { position: relative; height: clamp(300px, 34vw, 470px); margin-top: -2rem; }
+.foot-sub { margin: 1rem auto 0; font-size: clamp(1.05rem, 1.6vw, 1.3rem); color: var(--ink-soft); max-width: none; }
+.foot-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-top: 2rem; }
+.foot-rule { border: 0; height: 1px; max-width: 1100px; margin: clamp(2.5rem, 5vw, 4rem) auto; background: linear-gradient(90deg, transparent, var(--line), transparent); }
+.foot-brand { font-size: 2.3rem; justify-content: center; }
+.foot-brand img { border-radius: 13px; }
+.foot-tag { margin: 0.5rem auto 0; color: var(--ink-soft); }
+.foot-scene { position: relative; height: clamp(200px, 22vw, 320px); margin-top: 0.5rem; }
 .fs-mountains { position: absolute; inset: 0; width: 100%; height: 100%; }
 .foot-scene img { position: absolute; pointer-events: none; }
-.fs-mtn { width: clamp(220px, 24vw, 360px); opacity: .55; }
-.fs-mtn-l { left: 10%; bottom: 52%; }
-.fs-mtn-r { right: 8%; bottom: 56%; transform: scaleX(-1); }
+.fs-mtn { width: clamp(160px, 17vw, 260px); opacity: .5; }
+.fs-mtn-l { left: 14%; bottom: 46%; }
+.fs-mtn-r { right: 12%; bottom: 50%; transform: scaleX(-1); }
 .fs-bamboo { filter: sepia(.5) hue-rotate(-28deg) saturate(.75) brightness(.95); opacity: .78; }
 .fs-b1 { left: -1.5%; bottom: 6%; height: 62%; }
 .fs-b2 { left: 8%; bottom: 4%; height: 46%; opacity: .6; }
@@ -298,10 +290,10 @@ section:not(.hero) { padding-block: clamp(4.5rem, 9vw, 7.5rem); padding-inline: 
 .fs-fern { height: 30%; bottom: 0; filter: saturate(.8); }
 .fs-f1 { left: 15%; }
 .fs-f2 { right: 17%; transform: scaleX(-1); }
-.fs-lantern { left: 22%; bottom: 8%; height: 34%; filter: saturate(.85); }
+.fs-lantern { left: 24%; bottom: 8%; height: 38%; filter: saturate(.85); }
 .fs-butterfly { right: 27%; bottom: 52%; width: clamp(28px, 3vw, 46px); animation: flutter 6s ease-in-out infinite; }
 @keyframes flutter { 0%,100% { transform: translate(0,0) rotate(-6deg); } 50% { transform: translate(-30px,-14px) rotate(8deg); } }
-.fs-center { position: absolute; left: 50%; bottom: 4%; width: clamp(280px, 34vw, 500px); transform: translateX(-50%); }
+.fs-center { position: absolute; left: 50%; bottom: 4%; width: clamp(190px, 21vw, 330px); transform: translateX(-50%); }
 .fs-center .fs-panda { position: relative; width: 100%; }
 .fs-shoot { position: absolute; bottom: 30%; }
 .fs-s1 { left: 4%; height: 70%; transform: rotate(-4deg); }
@@ -327,8 +319,6 @@ section:not(.hero) { padding-block: clamp(4.5rem, 9vw, 7.5rem); padding-inline: 
 @media (max-width: 720px) {
   .nav nav { display: none; }
   .cards, .install-grid, .support-card, .facts, .photo-row { grid-template-columns: 1fr; }
-  .foot-cols { grid-template-columns: 1fr 1fr; }
-  .foot-brand { grid-column: span 2; }
   .fs-lantern, .fs-mtn, .fs-f1, .fs-f2 { display: none; }
   .stats { grid-template-columns: 1fr 1fr; }
   .ph { aspect-ratio: 4 / 3; }

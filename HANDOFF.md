@@ -260,3 +260,4 @@ Deploy: Vercel project `kiko`, root `website`, build `sh build.sh` (downloads th
 ## Website: illustrated footer (Dec 18)
 - Footer rebuilt from Shreejan's reference: vine divider, brand + "A little friend for your big ideas." + GitHub / Red Panda Network icons, Product / Red pandas / Community link columns, a painted valley (SVG mountains + art from `Art/no bg assets.png`) with `Art/sleep panda footer.png` asleep in the middle, fireflies and a butterfly, and a dark credit bar.
 - Slogan quote removed as asked. Pieces live in `website/assets/foot/`.
+- Follow-up: link columns and vines removed. The footer is now the "Little paws need big forests." slogan with Support Red Panda Network / Get Kiko for macOS buttons, a soft rule, centred Kiko brand + tagline, and a smaller sleeping-panda scene.
